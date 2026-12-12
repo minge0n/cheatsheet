@@ -253,10 +253,11 @@ describe("StudyWorkspaceView", () => {
     },
   ];
 
-  it("supports collapsible multi-session AI chat, revision switching, and KaTeX rendering", async () => {
+  it("supports collapsible multi-session AI chat, tucked-away corner revision menu, and KaTeX rendering", async () => {
     const user = userEvent.setup();
     const onChatOpenChange = vi.fn();
     const onSelectSession = vi.fn();
+    const onSwitchRevision = vi.fn().mockResolvedValue(undefined);
 
     render(
       <StudyWorkspaceView
@@ -273,7 +274,7 @@ describe("StudyWorkspaceView", () => {
         onSelectSession={onSelectSession}
         onCreateSession={vi.fn().mockResolvedValue(undefined)}
         onSendMessage={vi.fn().mockResolvedValue(undefined)}
-        onSwitchRevision={vi.fn().mockResolvedValue(undefined)}
+        onSwitchRevision={onSwitchRevision}
         onSubmitProblemAttempt={vi.fn().mockResolvedValue(undefined)}
         onOpenSynthesizeModal={vi.fn()}
         onOpenExamScratchpad={vi.fn()}
@@ -283,8 +284,54 @@ describe("StudyWorkspaceView", () => {
     expect(screen.getByText(/부분적분법 \(직관 보강\)/)).toBeInTheDocument();
     expect(screen.getByText(/기본 적분 문제 1/)).toBeInTheDocument();
     expect(screen.getByText(/2번째 사진 3번째 줄 부호를 확인해 보세요/)).toBeInTheDocument();
+    expect(screen.queryByText(/v2 · 직관 보강/)).toBeNull();
+
+    const revTrigger = screen.getByRole("button", { name: "노트 버전" });
+    await user.click(revTrigger);
+    await user.click(await screen.findByRole("menuitemradio", { name: /v1/ }));
+    expect(onSwitchRevision).toHaveBeenCalledWith("unit-1", 1);
 
     await user.click(screen.getByRole("button", { name: /채팅 접기/ }));
     expect(onChatOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("hides the corner revision trigger completely when a unit only has v1", () => {
+    const singleRevUnits: Array<StudyUnitView> = [
+      {
+        id: "unit-single",
+        exam_scope_id: "scope-1",
+        unit_index: 0,
+        title: "단일 버전 단원",
+        active_revision_number: 1,
+        content_markdown: "# 단일 버전 단원",
+        revisions: [
+          { revision_number: 1, change_summary: "초기 생성", content_markdown: "# 초기" },
+        ],
+      },
+    ];
+
+    render(
+      <StudyWorkspaceView
+        locale="ko"
+        resolvedTheme="light"
+        scope={scope}
+        units={singleRevUnits}
+        problems={problems}
+        sessions={sessions}
+        activeSessionId="chat-1"
+        messages={messages}
+        chatOpen={false}
+        onChatOpenChange={vi.fn()}
+        onSelectSession={vi.fn()}
+        onCreateSession={vi.fn().mockResolvedValue(undefined)}
+        onSendMessage={vi.fn().mockResolvedValue(undefined)}
+        onSwitchRevision={vi.fn().mockResolvedValue(undefined)}
+        onSubmitProblemAttempt={vi.fn().mockResolvedValue(undefined)}
+        onOpenSynthesizeModal={vi.fn()}
+        onOpenExamScratchpad={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole("button", { name: "노트 버전" })).toBeNull();
   });
 });

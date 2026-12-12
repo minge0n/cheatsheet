@@ -107,22 +107,25 @@ All study notes, chat replies, problem statements, and grading feedback render t
    :::
    ```
    Reference existing/scope problems exclusively via `:::problem{id="<PROBLEM_UUID>"}` on its own line closed by `:::` so student solution photos, transcriptions, and grading records stay normalized across document revisions.
-3. **Inline Schematic Diagram Formula (Fenced `svg`)**:
-   ````markdown
-   ```svg
-   <svg viewBox="0 0 560 200" xmlns="http://www.w3.org/2000/svg">
-     <!-- Theme-safe schematic vectors, arrows, circuits, rays, free-body or cycle diagrams -->
-   </svg>
-   ```
-   ````
-   Fenced ```` ```svg ```` blocks render directly as responsive inline vector figures inside study notes and chat replies without JSON escaping. Always set an explicit `viewBox` and use theme-adaptive CSS color tokens (`currentColor`, `var(--primary)`, `var(--destructive)`, `var(--muted-foreground)`, `var(--border)`, `var(--muted)`) instead of hardcoded `#000` or `#fff` so every diagram remains legible in both Light and Dark mode.
-4. **Interactive Sandboxed Widget Formula (`OpenIntelligentUI`)**:
+3. **Primary Interactive & 3D Sandboxed Visualization Formula (`OpenIntelligentUI` — Prefer Over Static Drawings!)**:
    ```markdown
    :::interactive-ui
-   {"title":"Widget Title","initialHeight":320,"css":"...","html":"...","jsFunctions":"...","jsExpressions":"..."}
+   {"title":"Widget Title","initialHeight":360,"css":"...","html":"...","jsFunctions":"...","jsExpressions":"..."}
    :::
    ```
-   Place a single valid JSON object inside `:::interactive-ui` and `:::` (no `<!DOCTYPE html>` or nested code fences). Style colors strictly with host Light/Dark CSS variables (`var(--cs-bg)`, `var(--cs-surface)`, `var(--cs-fg)`, `var(--cs-muted)`, `var(--cs-border)`, `var(--cs-accent)`, `var(--cs-danger)`) and optional bridge methods `window.cheatsheetSandbox.sendPrompt(text)` / `window.cheatsheetSandbox.reportHeight()`."#
+   Place a single valid JSON object inside `:::interactive-ui` and `:::` (no `<!DOCTYPE html>` or nested code fences). Style colors strictly with host Light/Dark CSS variables (`var(--cs-bg)`, `var(--cs-surface)`, `var(--cs-fg)`, `var(--cs-muted)`, `var(--cs-border)`, `var(--cs-accent)`, `var(--cs-danger)`).
+   Every `:::interactive-ui` sandbox pre-injects `window.cheatsheetSandbox` with:
+   - `window.cheatsheetSandbox.createScene3D(canvas, { yaw, pitch, distance, scale, wheelZoom, render(api) })`: Zero-boilerplate **mouse & touch drag-to-rotate 3D engine** (`api.axes3D(len, labels)`, `api.arrow3D(from, to, color, label, width)`, `api.line3D(a, b, color, width, dash)`, `api.polyline3D(pts, color, width, closed, dash)`, `api.polygon3D(pts, fill, stroke, width)`, `api.sphere3D(center, radius, fill, stroke)`, `api.label3D(pt, text, color, dx, dy)`, `api.project([x,y,z])`) returning `{ redraw, setAngles }`. Actively use `createScene3D` whenever 3D vectors, fields, coils, waves, cross products, planes, or 3D surfaces appear!
+   - `window.cheatsheetSandbox.setupCanvas(canvas)`: HiDPI Retina 2D canvas scaler returning `{ ctx, width, height, dpr }`.
+   - `window.cheatsheetSandbox.theme()`: Returns live `{ bg, surface, fg, muted, border, accent, danger }` color strings.
+   - `window.cheatsheetSandbox.sendPrompt(text)` and `window.cheatsheetSandbox.reportHeight()`.
+4. **Lightweight Secondary 2D Schematic Formula (Fenced `svg`)**:
+   ````markdown
+   ```svg
+   <svg viewBox="0 0 560 180" xmlns="http://www.w3.org/2000/svg">...</svg>
+   ```
+   ````
+   Use fenced ```` ```svg ```` (`currentColor`, `var(--primary)`, `var(--destructive)`, `var(--muted-foreground)`, `var(--border)`, `var(--muted)`) only for compact flat 2D schematics when interactivity, animation, or 3D rotation does not apply; prefer `:::interactive-ui` whenever spatial 3D perspective, sliders, or time evolution makes a concept easier to grasp."#
 }
 
 pub fn compose_system_prompt(

@@ -36,6 +36,255 @@ const DARK_PALETTE: ThemePalette = {
   danger: "#f87171",
 };
 
+const SANDBOX_3D_HELPERS_JS = `
+  function readTheme() {
+    const s = getComputedStyle(document.documentElement);
+    function token(name, fallback) {
+      const v = s.getPropertyValue(name).trim();
+      return v || fallback;
+    }
+    return {
+      bg: token('--cs-bg', '#ffffff'),
+      surface: token('--cs-surface', '#f8fafc'),
+      fg: token('--cs-fg', '#0f172a'),
+      muted: token('--cs-muted', '#64748b'),
+      border: token('--cs-border', '#e2e8f0'),
+      accent: token('--cs-accent', '#2563eb'),
+      danger: token('--cs-danger', '#dc2626')
+    };
+  }
+  function setupCanvas(canvas) {
+    if (!canvas) { return null; }
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(120, Math.round(rect.width || Number(canvas.getAttribute('width')) || 560));
+    const cssH = Math.max(120, Math.round(rect.height || Number(canvas.getAttribute('height')) || 260));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    const ctx = canvas.getContext('2d');
+    if (ctx) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    return { ctx: ctx, width: cssW, height: cssH, dpr: dpr };
+  }
+  function createScene3D(canvas, options) {
+    const opts = options || {};
+    let yaw = typeof opts.yaw === 'number' ? opts.yaw : 0.65;
+    let pitch = typeof opts.pitch === 'number' ? opts.pitch : 0.38;
+    let distance = typeof opts.distance === 'number' ? Math.max(2.2, opts.distance) : 6.2;
+    const zoomScale = typeof opts.scale === 'number' ? opts.scale : 1.0;
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    if (canvas && canvas.style) {
+      canvas.style.touchAction = 'none';
+      if (!canvas.style.cursor) { canvas.style.cursor = 'grab'; }
+    }
+    function projectPoint(pt, w, h) {
+      const x = pt[0] || 0, y = pt[1] || 0, z = pt[2] || 0;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const x1 = x * cy + z * sy;
+      const z1 = -x * sy + z * cy;
+      const y2 = y * cp - z1 * sp;
+      const z2 = y * sp + z1 * cp;
+      const camZ = distance - z2;
+      const safeZ = Math.max(0.35, camZ);
+      const focal = Math.min(w, h) * 0.88 * zoomScale;
+      const persp = focal / safeZ;
+      return {
+        x: w * 0.5 + x1 * persp,
+        y: h * 0.52 - y2 * persp,
+        depth: camZ,
+        scale: persp,
+        visible: camZ > 0.25
+      };
+    }
+    function redraw() {
+      const setup = setupCanvas(canvas);
+      if (!setup || !setup.ctx) { return; }
+      const ctx = setup.ctx, w = setup.width, h = setup.height;
+      const theme = readTheme();
+      ctx.clearRect(0, 0, w, h);
+      const api = {
+        ctx: ctx,
+        width: w,
+        height: h,
+        theme: theme,
+        yaw: yaw,
+        pitch: pitch,
+        project: function(pt) { return projectPoint(pt, w, h); },
+        clear: function() { ctx.clearRect(0, 0, w, h); },
+        line3D: function(a, b, color, width, dash) {
+          const pa = projectPoint(a, w, h), pb = projectPoint(b, w, h);
+          if (!pa.visible || !pb.visible) { return; }
+          ctx.save();
+          if (Array.isArray(dash)) { ctx.setLineDash(dash); }
+          ctx.strokeStyle = color || theme.fg;
+          ctx.lineWidth = width || 2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+          ctx.restore();
+        },
+        polyline3D: function(points, color, width, closed, dash) {
+          if (!Array.isArray(points) || points.length < 2) { return; }
+          ctx.save();
+          if (Array.isArray(dash)) { ctx.setLineDash(dash); }
+          ctx.strokeStyle = color || theme.accent;
+          ctx.lineWidth = width || 2.2;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < points.length; i++) {
+            const p = projectPoint(points[i], w, h);
+            if (!p.visible) { continue; }
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else { ctx.lineTo(p.x, p.y); }
+          }
+          if (closed && started) { ctx.closePath(); }
+          ctx.stroke();
+          ctx.restore();
+        },
+        polygon3D: function(points, fillColor, strokeColor, width) {
+          if (!Array.isArray(points) || points.length < 3) { return; }
+          ctx.save();
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < points.length; i++) {
+            const p = projectPoint(points[i], w, h);
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else { ctx.lineTo(p.x, p.y); }
+          }
+          ctx.closePath();
+          if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
+          if (strokeColor) {
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = width || 1.6;
+            ctx.stroke();
+          }
+          ctx.restore();
+        },
+        sphere3D: function(center, radiusWorld, fillColor, strokeColor) {
+          const pc = projectPoint(center, w, h);
+          if (!pc.visible) { return; }
+          const rPx = Math.max(2, (radiusWorld || 0.12) * pc.scale);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pc.x, pc.y, rPx, 0, Math.PI * 2);
+          ctx.fillStyle = fillColor || theme.accent;
+          ctx.fill();
+          if (strokeColor) { ctx.strokeStyle = strokeColor; ctx.lineWidth = 1.5; ctx.stroke(); }
+          ctx.restore();
+        },
+        arrow3D: function(from, to, color, label, width) {
+          const pf = projectPoint(from, w, h), pt = projectPoint(to, w, h);
+          if (!pf.visible || !pt.visible) { return; }
+          const dx = pt.x - pf.x, dy = pt.y - pf.y;
+          const len = Math.hypot(dx, dy);
+          const col = color || theme.accent;
+          const lw = width || 2.4;
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.fillStyle = col;
+          ctx.lineWidth = lw;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pf.x, pf.y);
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+          if (len > 4) {
+            const ang = Math.atan2(dy, dx);
+            const head = Math.min(11, Math.max(6, lw * 3.4));
+            ctx.beginPath();
+            ctx.moveTo(pt.x, pt.y);
+            ctx.lineTo(pt.x - head * Math.cos(ang - 0.42), pt.y - head * Math.sin(ang - 0.42));
+            ctx.lineTo(pt.x - head * Math.cos(ang + 0.42), pt.y - head * Math.sin(ang + 0.42));
+            ctx.closePath();
+            ctx.fill();
+          }
+          if (label) {
+            const ux = len > 1 ? dx / len : 0, uy = len > 1 ? dy / len : -1;
+            ctx.font = '600 12px "Interlude Variable", system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(label), pt.x + ux * 13, pt.y + uy * 13);
+          }
+          ctx.restore();
+        },
+        label3D: function(pt, text, color, dx, dy) {
+          const p = projectPoint(pt, w, h);
+          if (!p.visible || !text) { return; }
+          ctx.save();
+          ctx.fillStyle = color || theme.fg;
+          ctx.font = '600 12px "Interlude Variable", system-ui, sans-serif';
+          ctx.fillText(String(text), p.x + (dx || 0), p.y + (dy || 0));
+          ctx.restore();
+        },
+        axes3D: function(len, labels) {
+          const L = typeof len === 'number' ? len : 2.2;
+          const lbs = Array.isArray(labels) ? labels : ['x', 'y', 'z'];
+          api.line3D([-L * 0.35, 0, 0], [0, 0, 0], theme.border, 1.2, [3, 3]);
+          api.line3D([0, -L * 0.35, 0], [0, 0, 0], theme.border, 1.2, [3, 3]);
+          api.line3D([0, 0, -L * 0.35], [0, 0, 0], theme.border, 1.2, [3, 3]);
+          api.arrow3D([0, 0, 0], [L, 0, 0], theme.muted, lbs[0] || 'x', 1.5);
+          api.arrow3D([0, 0, 0], [0, L, 0], theme.muted, lbs[1] || 'y', 1.5);
+          api.arrow3D([0, 0, 0], [0, 0, L], theme.muted, lbs[2] || 'z', 1.5);
+        }
+      };
+      if (typeof opts.render === 'function') { opts.render(api); }
+    }
+    if (canvas) {
+      canvas.addEventListener('pointerdown', function(ev) {
+        dragging = true;
+        lastX = ev.clientX;
+        lastY = ev.clientY;
+        if (canvas.setPointerCapture) { try { canvas.setPointerCapture(ev.pointerId); } catch (_) {} }
+        if (canvas.style) { canvas.style.cursor = 'grabbing'; }
+      });
+      canvas.addEventListener('pointermove', function(ev) {
+        if (!dragging) { return; }
+        const dx = ev.clientX - lastX;
+        const dy = ev.clientY - lastY;
+        lastX = ev.clientX;
+        lastY = ev.clientY;
+        yaw -= dx * 0.011;
+        pitch = Math.max(-1.45, Math.min(1.45, pitch + dy * 0.011));
+        redraw();
+      });
+      function stopDrag() {
+        dragging = false;
+        if (canvas.style) { canvas.style.cursor = 'grab'; }
+      }
+      canvas.addEventListener('pointerup', stopDrag);
+      canvas.addEventListener('pointercancel', stopDrag);
+      if (opts.wheelZoom) {
+        canvas.addEventListener('wheel', function(ev) {
+          ev.preventDefault();
+          distance = Math.max(2.6, Math.min(14, distance + (ev.deltaY > 0 ? 0.35 : -0.35)));
+          redraw();
+        }, { passive: false });
+      }
+    }
+    window.addEventListener('resize', redraw);
+    window.addEventListener('cheatsheet-theme-change', redraw);
+    setTimeout(redraw, 0);
+    return {
+      redraw: redraw,
+      setAngles: function(nextYaw, nextPitch) {
+        if (typeof nextYaw === 'number') { yaw = nextYaw; }
+        if (typeof nextPitch === 'number') { pitch = Math.max(-1.45, Math.min(1.45, nextPitch)); }
+        redraw();
+      }
+    };
+  }
+`;
+
 export function getThemePalette(theme: ResolvedTheme): ThemePalette {
   if (theme === "dark") {
     return DARK_PALETTE;
@@ -76,13 +325,17 @@ export function buildSandboxedWidgetSrcDoc(
     "    const h = root ? Math.ceil(root.getBoundingClientRect().height) + 8 : document.body.scrollHeight;",
     "    if (h > 0) { post({ type: 'resize', height: Math.min(Math.max(h, 160), 900) }); }",
     "  }",
+    SANDBOX_3D_HELPERS_JS,
     "  window.cheatsheetSandbox = {",
     "    sendPrompt: function(text) {",
     "      if (typeof text === 'string' && text.trim().length > 0) {",
     "        post({ type: 'send_prompt', text: text.trim() });",
     "      }",
     "    },",
-    "    reportHeight: reportHeight",
+    "    reportHeight: reportHeight,",
+    "    theme: readTheme,",
+    "    setupCanvas: setupCanvas,",
+    "    createScene3D: createScene3D",
     "  };",
     "  window.addEventListener('message', function(ev) {",
     "    const d = ev.data;",

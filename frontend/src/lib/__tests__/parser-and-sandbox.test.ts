@@ -80,6 +80,10 @@ describe("OpenIntelligentUI sandbox builder and postMessage validator", () => {
 
     expect(srcDoc).toContain("--cs-bg:");
     expect(srcDoc).toContain("cheatsheetSandbox");
+    expect(srcDoc).toContain("createScene3D");
+    expect(srcDoc).toContain("setupCanvas");
+    expect(srcDoc).toContain("arrow3D");
+    expect(srcDoc).toContain("polygon3D");
     expect(srcDoc).toContain("frame-42");
 
     const validPrompt = parseSandboxBridgeMessage(

@@ -1,6 +1,7 @@
 import {
   Bot,
   CircleAlert,
+  History,
   Loader2,
   MessageSquarePlus,
   MessageSquareQuote,
@@ -18,7 +19,6 @@ import {
   type ReactElement,
   type ReactNode,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -47,8 +47,16 @@ import { TooltipIconButton } from "./tooltip-icon-button";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Input } from "./ui/input";
-import { Label } from "./ui/label";
 import { PaginationBar } from "./ui/pagination";
 import { ScrollArea } from "./ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
@@ -133,7 +141,6 @@ export function StudyWorkspaceView({
     () => [...units].sort((a, b) => a.unit_index - b.unit_index),
     [units]
   );
-  const idPrefix = useId();
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [filter, setFilter] = useState<ProblemFilter>("all");
   const [switchingRevision, setSwitchingRevision] = useState(false);
@@ -147,12 +154,6 @@ export function StudyWorkspaceView({
 
   const activeUnit =
     sortedUnits.find((unit) => unit.id === selectedUnitId) ?? sortedUnits[0] ?? null;
-  const activeRevision =
-    activeUnit === null
-      ? null
-      : (activeUnit.revisions.find(
-          (rev) => rev.revision_number === activeUnit.active_revision_number
-        ) ?? null);
 
   const segments = useMemo(
     () => (activeUnit === null ? [] : splitStudyContentSegments(activeUnit.content_markdown)),
@@ -410,44 +411,7 @@ export function StudyWorkspaceView({
                   ))}
                 </TabsList>
               </Tabs>
-              {activeUnit.revisions.length > 0 ? (
-                <div className="flex items-center gap-2">
-                  <Label
-                    htmlFor={`${idPrefix}-revision`}
-                    className="text-xs font-normal text-muted-foreground"
-                  >
-                    {t(locale, "revisionLabel")}
-                  </Label>
-                  <Select
-                    value={String(activeUnit.active_revision_number)}
-                    onValueChange={(value) => void handleRevisionChange(value)}
-                    disabled={switchingRevision}
-                  >
-                    <SelectTrigger id={`${idPrefix}-revision`} className="h-10 w-28 sm:h-8">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[...activeUnit.revisions]
-                        .sort((a, b) => b.revision_number - a.revision_number)
-                        .map((rev) => (
-                          <SelectItem key={rev.revision_number} value={String(rev.revision_number)}>
-                            v{rev.revision_number}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                  {switchingRevision ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  ) : null}
-                </div>
-              ) : null}
             </div>
-          ) : null}
-          {activeRevision !== null && activeRevision.change_summary.length > 0 ? (
-            <p className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">v{activeRevision.revision_number}</span>{" "}
-              · {activeRevision.change_summary}
-            </p>
           ) : null}
         </div>
 
@@ -519,6 +483,56 @@ export function StudyWorkspaceView({
               <p className="py-8 text-center text-sm text-muted-foreground">
                 {t(locale, "noProblemsForFilter")}
               </p>
+            ) : null}
+
+            {activeUnit !== null && activeUnit.revisions.length > 1 ? (
+              <div className="mt-8 flex justify-end">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={switchingRevision}
+                      aria-label={t(locale, "revisionLabel")}
+                      className="h-7 gap-1 px-2 font-mono text-[11px] text-muted-foreground/60 tabular-nums opacity-75 hover:opacity-100 hover:text-foreground"
+                    >
+                      {switchingRevision ? (
+                        <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <History className="size-3" aria-hidden="true" />
+                      )}
+                      v{activeUnit.active_revision_number}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="top" align="end" className="w-64">
+                    <DropdownMenuLabel>{t(locale, "revisionLabel")}</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuRadioGroup
+                      value={String(activeUnit.active_revision_number)}
+                      onValueChange={(value) => void handleRevisionChange(value)}
+                    >
+                      {[...activeUnit.revisions]
+                        .sort((a, b) => b.revision_number - a.revision_number)
+                        .map((rev) => (
+                          <DropdownMenuRadioItem
+                            key={rev.revision_number}
+                            value={String(rev.revision_number)}
+                            className="flex flex-col items-start gap-0.5 py-1.5"
+                          >
+                            <span className="font-mono text-xs font-medium tabular-nums">
+                              v{rev.revision_number}
+                            </span>
+                            {rev.change_summary.length > 0 ? (
+                              <span className="line-clamp-2 text-[11px] text-muted-foreground">
+                                {rev.change_summary}
+                              </span>
+                            ) : null}
+                          </DropdownMenuRadioItem>
+                        ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             ) : null}
           </article>
         </ScrollArea>

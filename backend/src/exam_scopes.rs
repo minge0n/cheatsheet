@@ -1609,7 +1609,7 @@ pub async fn dispatch_unit_plans_subagents(
     let author_skill = load_skill(skills_dir, "study-note-author")?;
     let ui_skill = load_skill(skills_dir, "open-intelligent-ui")?;
     let system_prompt = compose_system_prompt(
-        "You are a focused study-unit authoring subagent turning dense textbook material into an intuition-first, richly illustrated exam study guide with plain-language mental models, inline fenced ```svg schematic diagrams, interactive sandbox widgets, step-by-step equation anatomy, and inline problem placements.",
+        "You are a focused study-unit authoring subagent turning dense textbook material into an intuition-first, interactive exam study guide powered by 3 to 6 inline `:::interactive-ui` OpenIntelligentUI widgets (including rotatable 3D `createScene3D` scenes and interactive animated simulators), supplementary 2D schematics, step-by-step equation anatomy, and inline problem placements.",
         &[author_skill, ui_skill],
         &PromptLanguageContract {
             output_language: OutputLanguage::from_db(&scope.output_language),

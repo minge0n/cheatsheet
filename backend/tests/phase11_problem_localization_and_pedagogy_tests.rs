@@ -361,10 +361,12 @@ fn study_note_skills_and_formula_contract_teach_intuition_first_pedagogy_and_inl
         load_skill(&skills_dir, "study-note-author").expect("load study-note-author");
     let orch_skill =
         load_skill(&skills_dir, "curriculum-orchestrator").expect("load curriculum-orchestrator");
+    let ui_skill =
+        load_skill(&skills_dir, "open-intelligent-ui").expect("load open-intelligent-ui");
 
     let prompt = compose_system_prompt(
         "Unit author test",
-        &[author_skill, orch_skill],
+        &[author_skill, orch_skill, ui_skill],
         &PromptLanguageContract {
             output_language: OutputLanguage::Ko,
             preserve_english_terms: true,
@@ -374,8 +376,16 @@ fn study_note_skills_and_formula_contract_teach_intuition_first_pedagogy_and_inl
     );
 
     assert!(
+        prompt.contains("createScene3D"),
+        "System prompt & open-intelligent-ui skill must document createScene3D for interactive 3D visualizations"
+    );
+    assert!(
+        prompt.contains("3 to 6") || prompt.contains("3–6"),
+        "study-note-author & curriculum-orchestrator must actively require 3 to 6 :::interactive-ui widgets (including 3D scenes & simulators) per chapter unit"
+    );
+    assert!(
         prompt.contains("```svg"),
-        "System prompt & study-note-author must document fenced ```svg inline schematic diagrams"
+        "System prompt must retain fenced ```svg support alongside interactive widgets"
     );
     assert!(
         prompt.contains("Equation Anatomy") || prompt.contains("Mental Model"),

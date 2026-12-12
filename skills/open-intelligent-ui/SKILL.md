@@ -1,52 +1,53 @@
 ---
 name: open-intelligent-ui
-description: Use when building interactive visual explanations, parameter explorers, graphs, step simulators, or flashcards inside chat replies or study-unit notes.
+description: Use when building interactive 3D rotatable visualizations, animated physics/math simulations, parameter explorers, step-by-step state laboratories, or interactive graphs inside study notes or tutor chat replies.
 ---
 
-# OpenIntelligentUI Widget Authoring
+# OpenIntelligentUI Widget & 3D Scene Authoring
 
 ## Overview
 
-Generate self-contained, sandboxed interactive HTML/CSS/JS widgets that adapt seamlessly to both Light and Dark themes and communicate with the host workspace only through the validated sandbox bridge.
+Build self-contained, interactive HTML/CSS/JS widgets (`:::interactive-ui` in study notes or `render_interactive_ui` in chat) that make spatial 3D geometry, time-varying processes, and mathematical relationships effortless to see and manipulate in both Light and Dark themes. Whenever a concept has 3D vectors, tilted planes/coils, propagating waves, cross products, surfaces, or dynamic parameters, build an interactive `OpenIntelligentUI` widget rather than a flat static drawing.
 
 ## Payload Contract
 
-Whether calling the `render_interactive_ui` MCP tool in chat or embedding a JSON block inside `:::interactive-ui ... :::` in study notes, provide an object with these fields:
+Provide a single valid JSON object with these fields:
 
-- `title` (string, required): Short widget header shown in the sandbox frame bar.
-- `initialHeight` (integer, required): Initial pixel height between `200` and `560`.
-- `css` (string, required): Scoped styles using ONLY host theme CSS custom properties for colors (never hardcode white `#fff` backgrounds or `#000` text).
-- `html` (string, required): Body fragment markup only (no `<!DOCTYPE>`, `<html>`, `<head>`, or external CDN `<script src>` tags).
-- `jsFunctions` (string, optional): Named helper functions and event handlers.
+- `title` (string, required): Clear widget title shown in the sandbox header bar (in the target `output_language`).
+- `initialHeight` (integer, required): Initial height in pixels (`240` to `620`); call `window.cheatsheetSandbox.reportHeight()` after mount so the frame fits its exact content without scrollbars.
+- `css` (string, required): Scoped styles using ONLY host theme CSS custom properties (`var(--cs-bg)`, `var(--cs-surface)`, `var(--cs-fg)`, `var(--cs-muted)`, `var(--cs-border)`, `var(--cs-accent)`, `var(--cs-danger)`).
+- `html` (string, required): Body fragment markup only (no `<!DOCTYPE>`, `<html>`, `<head>`, or external CDN `<script src>`).
+- `jsFunctions` (string, optional): Helper functions, 3D/2D renderers, and event handlers.
 - `jsExpressions` (string, optional): Initialization statements executed after `html` and `jsFunctions` mount.
 
-## Host Theme Tokens & Sandbox Bridge
+## Built-In `window.cheatsheetSandbox` 3D & HiDPI Runtime
 
-Always style surfaces, borders, text, and canvas drawings using these pre-injected CSS variables (read via `getComputedStyle(document.documentElement)` when drawing on `<canvas>`):
+Every sandboxed iframe pre-injects `window.cheatsheetSandbox` so you can build **drag-to-rotate 3D scenes** and **razor-sharp Retina 2D simulations** with zero boilerplate:
 
-| Token | Role |
+| Helper | Signature & Behavior |
 |---|---|
-| `var(--cs-bg)` | Widget root background |
-| `var(--cs-surface)` | Card / control bar background |
-| `var(--cs-fg)` | Primary text & axes label color |
-| `var(--cs-muted)` | Secondary caption & gridline color |
-| `var(--cs-border)` | Control & card border color |
-| `var(--cs-accent)` | Primary curve, active state, & highlight color |
-| `var(--cs-danger)` | Error, tangent/contrast curve, or warning highlight |
+| `createScene3D(canvas, opts)` | Creates a mouse & touch drag-to-orbit 3D perspective scene (`opts`: `{ yaw, pitch, distance, scale, wheelZoom, render(api) }`). Automatically handles Retina HiDPI scaling, pointer dragging, window resize, and Light/Dark theme switches. Returns `{ redraw(), setAngles(yaw, pitch) }`. |
+| `api.axes3D(len, labels)` | Draws 3D X, Y, Z reference axes with arrowheads (e.g. `api.axes3D(2.2, ['x', 'y', 'z'])`). |
+| `api.arrow3D(from, to, color, label, width)` | Draws a 3D vector `[x,y,z] -> [x,y,z]` with perspective arrowhead and text label. |
+| `api.polyline3D(pts, color, width, closed, dash)` | Draws any 3D curve, solenoid helix, circular loop, trajectory, or 3D sine wave (`[[x,y,z], ...]`). |
+| `api.polygon3D(pts, fill, stroke, width)` | Draws translucent 3D planes, tilted coil surfaces, mirrors, Gaussian surfaces, or Bragg crystal planes (use `rgba(...)` fills for crisp depth layering). |
+| `api.sphere3D(center, radius, fill, stroke)` | Draws 3D charges, particles, masses, or wave sources with perspective radius scaling. |
+| `api.line3D(a, b, color, width, dash)` | Draws a solid or dashed 3D line segment (`dash` e.g. `[5, 4]`). |
+| `api.label3D(pt, text, color, dx, dy)` | Anchors crisp screen-space text to a 3D world point `[x, y, z]`. |
+| `setupCanvas(canvas)` | Scales a 2D `<canvas>` for Retina `devicePixelRatio` and returns `{ ctx, width, height, dpr }`. |
+| `theme()` | Returns `{ bg, surface, fg, muted, border, accent, danger }` resolved color strings. |
+| `sendPrompt(text)` | Sends a contextual follow-up question from a button inside the widget to the AI tutor chat. |
+| `reportHeight()` | Resizes the host iframe smoothly to match dynamic DOM height. |
 
-Available host bridge helpers inside widget JavaScript:
-- `window.cheatsheetSandbox.sendPrompt(text)`: Sends a follow-up question from the widget into the right-hand AI tutor chat.
-- `window.cheatsheetSandbox.reportHeight()`: Notifies the host iframe to resize smoothly after dynamic DOM expansion.
-
-## Example
+## Complete Rotatable 3D Magnetic Flux & Lenz's Law Example
 
 ```json
 {
-  "title": "Derivative Secant-to-Tangent Explorer",
-  "initialHeight": 300,
-  "css": ".wrap{background:var(--cs-surface);color:var(--cs-fg);border:1px solid var(--cs-border);border-radius:10px;padding:12px;font-family:system-ui,sans-serif}.row{display:flex;gap:12px;align-items:center;margin-bottom:8px}canvas{width:100%;height:200px;display:block}",
-  "html": "<div class=\"wrap\"><div class=\"row\"><label>h = <strong id=\"hOut\">1.00</strong></label><input id=\"hIn\" type=\"range\" min=\"0.05\" max=\"2\" step=\"0.05\" value=\"1\" /></div><canvas id=\"cv\" width=\"460\" height=\"200\"></canvas></div>",
-  "jsFunctions": "function draw(){const h=parseFloat(document.getElementById('hIn').value);document.getElementById('hOut').textContent=h.toFixed(2);const cv=document.getElementById('cv');const ctx=cv.getContext('2d');const st=getComputedStyle(document.documentElement);ctx.clearRect(0,0,cv.width,cv.height);ctx.strokeStyle=st.getPropertyValue('--cs-accent').trim()||'#3b82f6';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<=100;i++){const x=-1+4*(i/100);const y=x*x;const px=30+(x+1)*100;const py=180-y*18;if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();const x0=1,y0=1,x1=1+h,y1=x1*x1,m=(y1-y0)/h;ctx.strokeStyle=st.getPropertyValue('--cs-danger').trim()||'#ef4444';ctx.beginPath();for(const dx of [-1.2,2.2]){const x=x0+dx,y=y0+m*dx;const px=30+(x+1)*100,py=180-y*18;if(dx<0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();}",
-  "jsExpressions": "document.getElementById('hIn').addEventListener('input', draw); window.addEventListener('cheatsheet-theme-change', draw); draw();"
+  "title": "3D Magnetic Flux & Tilted Coil Explorer (Drag to Rotate)",
+  "initialHeight": 420,
+  "css": ".box{background:var(--cs-surface);color:var(--cs-fg);border:1px solid var(--cs-border);border-radius:12px;padding:12px;font-size:13px}.ctrl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.ctrl label{min-width:140px}input[type=range]{flex:1;accent-color:var(--cs-accent)}canvas{width:100%;height:260px;display:block;background:var(--cs-bg);border:1px solid var(--cs-border);border-radius:8px}.meta{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:var(--cs-muted);font-size:12px}",
+  "html": "<div class=\"box\"><div class=\"ctrl\"><label>Tilt angle θ = <b id=\"angOut\">35</b>°</label><input id=\"ang\" type=\"range\" min=\"0\" max=\"90\" value=\"35\" /></div><canvas id=\"cv\"></canvas><div class=\"meta\"><span id=\"readout\"></span><span>Drag canvas to rotate in 3D</span></div></div>",
+  "jsFunctions": "var scene;function render3D(api){var deg=+document.getElementById('ang').value;document.getElementById('angOut').textContent=deg;var th=deg*Math.PI/180;var c=Math.cos(th),s=Math.sin(th),R=1.45;api.axes3D(2.3,['x','y','z']);for(var i=-1;i<=1;i++){for(var j=-1;j<=1;j++){api.arrow3D([i*0.8,-1.6,j*0.8],[i*0.8,1.6,j*0.8],'rgba(96,165,250,0.42)',i===1&&j===1?'B':'',1.6);}}var ring=[];for(var k=0;k<=48;k++){var a=2*Math.PI*k/48;var lx=R*Math.cos(a),lz=R*Math.sin(a);ring.push([lx*c,-lx*s,lz]);}api.polygon3D(ring,'rgba(37,99,235,0.14)',api.theme.fg,2.6);api.arrow3D([0,0,0],[1.5*s,1.5*c,0],api.theme.danger,'n (normal)',2.8);api.arrow3D([0,0,0],[0,1.5,0],api.theme.accent,'B',2.8);document.getElementById('readout').textContent='Φ_B / (B·A) = cos('+deg+'°) = '+c.toFixed(3);}",
+  "jsExpressions": "scene=window.cheatsheetSandbox.createScene3D(document.getElementById('cv'),{yaw:0.62,pitch:0.34,wheelZoom:true,render:render3D});document.getElementById('ang').addEventListener('input',function(){scene.redraw();});window.cheatsheetSandbox.reportHeight();"
 }
 ```

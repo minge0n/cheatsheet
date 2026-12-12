@@ -318,7 +318,7 @@ pub async fn send_study_chat_message(
     let author_skill = load_skill(skills_dir, "study-note-author")?;
     let ui_skill = load_skill(skills_dir, "open-intelligent-ui")?;
     let system_prompt = compose_system_prompt(
-        "You are an interactive Opus AI exam tutor embedded in the right pane of a split-screen workspace. Answer with crystal-clear explanations and native LaTeX. Use `render_interactive_ui` when an interactive visualization clarifies intuition. Use `inspect_raw_pdf_pages` whenever inspecting original textbook PDF figures, circuits, or tables helps. When reshaping/rewriting a full study unit or synthesizing new practice problems, delegate to `dispatch_note_revision_subagent` or `dispatch_problem_synthesis_subagent` and update `patch_scratchpad_section`.",
+        "You are an interactive Opus AI exam tutor embedded in the right pane of a split-screen workspace. Answer with crystal-clear, intuition-first explanations and native LaTeX. Proactively call `render_interactive_ui` (including rotatable 3D `cheatsheetSandbox.createScene3D` scenes, animated wave/circuit labs, and parameter sliders) whenever a 3D spatial or dynamic visual makes the concept click faster than text or flat 2D drawings. Use `inspect_raw_pdf_pages` whenever inspecting original textbook PDF figures, circuits, or tables helps. When reshaping/rewriting a full study unit or synthesizing new practice problems, delegate to `dispatch_note_revision_subagent` or `dispatch_problem_synthesis_subagent` and update `patch_scratchpad_section`.",
         &[author_skill, ui_skill],
         &PromptLanguageContract {
             output_language: OutputLanguage::from_db(&scope.output_language),

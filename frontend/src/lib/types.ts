@@ -105,6 +105,9 @@ export type ExamScopeRecord = {
   onboarding_completed: boolean;
   generation_status: "draft" | "onboarding" | "generating" | "ready" | "failed";
   onboarding_session_id: string | null;
+  total_units?: number;
+  completed_units?: number;
+  generation_error?: string | null;
 };
 
 export type StudyUnitRevisionView = {

@@ -203,6 +203,9 @@ function decodeExamScope(raw: unknown): ExamScopeRecord {
     onboarding_completed: bool(raw["onboarding_completed"]),
     generation_status,
     onboarding_session_id: nullableStr(raw["onboarding_session_id"]),
+    total_units: num(raw["total_units"], 0),
+    completed_units: num(raw["completed_units"], 0),
+    generation_error: nullableStr(raw["generation_error"]),
   };
 }
 

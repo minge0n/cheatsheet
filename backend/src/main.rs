@@ -51,11 +51,19 @@ async fn main() -> anyhow::Result<()> {
     let claude_cli = ClaudeCliRuntime::new(claude_bin).with_config_dir(claude_config_dir);
     let runtime: Arc<dyn cheatsheet_backend::agent_runtime::AgentRuntime> =
         Arc::new(claude_cli.clone());
+    let active_scope_jobs = Arc::new(tokio::sync::Mutex::new(std::collections::HashSet::new()));
     let _ = cheatsheet_backend::textbooks::resume_incomplete_textbooks(
         &pool,
         &storage_dir,
         &skills_dir,
         runtime.clone(),
+    )
+    .await;
+    let _ = cheatsheet_backend::exam_scopes::resume_incomplete_exam_scopes(
+        &pool,
+        &skills_dir,
+        runtime.clone(),
+        active_scope_jobs.clone(),
     )
     .await;
 
@@ -68,6 +76,7 @@ async fn main() -> anyhow::Result<()> {
         claude_auth,
         agent_runtime: runtime,
         mcp_self_url,
+        active_scope_jobs,
     };
 
     let app = build_router(state);

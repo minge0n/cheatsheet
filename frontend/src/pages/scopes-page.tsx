@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
+import { Progress } from "../components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Separator } from "../components/ui/separator";
 import { Switch } from "../components/ui/switch";
@@ -51,6 +52,30 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
       .finally(() => setLoading(false));
   }, []);
 
+  const hasGeneratingScope = scopes.some((s) => s.generation_status === "generating");
+
+  useEffect(() => {
+    if (!hasGeneratingScope) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      api
+        .listExamScopes()
+        .then((latest) => {
+          if (!cancelled) {
+            setScopes(latest);
+          }
+        })
+        .catch(() => undefined);
+    }, 1500);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [hasGeneratingScope]);
+
   return (
     <PageShell
       title={t(locale, "navExamScopes")}
@@ -82,6 +107,14 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
           {scopes.map((scope) => {
             const status = STATUS[scope.generation_status];
             const ready = scope.generation_status === "ready";
+            const generating = scope.generation_status === "generating";
+            const totalUnits = scope.total_units !== undefined ? scope.total_units : 0;
+            const completedUnits =
+              scope.completed_units !== undefined ? scope.completed_units : 0;
+            const percent =
+              totalUnits > 0
+                ? Math.min(100, Math.round((completedUnits / totalUnits) * 100))
+                : 10;
 
             return (
               <li key={scope.id}>
@@ -89,18 +122,39 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
                   <CardHeader>
                     <div className="flex items-start justify-between gap-2">
                       <CardTitle className="line-clamp-2 min-w-0 break-words">{scope.title}</CardTitle>
-                      <Badge variant={status.variant} className="shrink-0">{t(locale, status.key)}</Badge>
+                      <Badge variant={status.variant} className="shrink-0">
+                        {generating ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+                        {t(locale, status.key)}
+                      </Badge>
                     </div>
                     {scope.description.length > 0 ? (
                       <CardDescription className="line-clamp-2">{scope.description}</CardDescription>
                     ) : null}
                   </CardHeader>
-                  <CardContent className="flex flex-wrap gap-1.5">
-                    <Badge variant="outline">
-                      {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
-                    </Badge>
-                    {scope.preserve_english_terms ? (
-                      <Badge variant="outline">{t(locale, "preserveEnglishTermsLabel")}</Badge>
+                  <CardContent className="flex flex-col gap-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge variant="outline">
+                        {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
+                      </Badge>
+                      {scope.preserve_english_terms ? (
+                        <Badge variant="outline">{t(locale, "preserveEnglishTermsLabel")}</Badge>
+                      ) : null}
+                    </div>
+                    {generating ? (
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex justify-between text-xs text-muted-foreground">
+                          <span>{t(locale, "generatingUnitsProgress")}</span>
+                          {totalUnits > 0 ? (
+                            <span className="font-mono tabular-nums">
+                              {completedUnits}/{totalUnits}
+                            </span>
+                          ) : null}
+                        </div>
+                        <Progress value={percent} aria-label={t(locale, "generatingUnitsProgress")} />
+                      </div>
+                    ) : null}
+                    {scope.generation_error !== undefined && scope.generation_error !== null ? (
+                      <p className="line-clamp-2 text-xs text-destructive">{scope.generation_error}</p>
                     ) : null}
                   </CardContent>
                   <CardFooter className="mt-auto">

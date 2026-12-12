@@ -195,6 +195,8 @@ const KO = {
   originTextbook: "교재 추출",
   originAi: "AI 생성",
   showingProblemsCount: "전체 문항",
+  generatingUnitsProgress: "장별 학습 노트 병렬 생성 중",
+  unitsCountSuffix: "단원",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -394,6 +396,8 @@ const EN: Record<TranslationKey, string> = {
   originTextbook: "Textbook",
   originAi: "AI generated",
   showingProblemsCount: "Total problems",
+  generatingUnitsProgress: "Generating study units in parallel",
+  unitsCountSuffix: "units",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

@@ -248,7 +248,8 @@ impl AgentRuntime for ClaudeCliRuntime {
             cmd.env("ANTHROPIC_API_KEY", api_key);
         }
 
-        cmd.stdin(Stdio::piped())
+        cmd.kill_on_drop(true)
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 

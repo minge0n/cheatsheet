@@ -49,6 +49,7 @@ async fn serves_user_preferences_scratchpads_and_mcp_endpoints_over_http() {
         claude_auth: ClaudeAuthManager::new("claude", claude_dir),
         agent_runtime: Arc::new(DummyRuntime),
         mcp_self_url: "http://127.0.0.1:8080/api/mcp".to_string(),
+        active_scope_jobs: Arc::new(tokio::sync::Mutex::new(std::collections::HashSet::new())),
     };
 
     let app = build_router(state);
@@ -122,6 +123,7 @@ async fn accepts_large_textbook_uploads_over_previous_80mb_cap() {
         claude_auth: ClaudeAuthManager::new("claude", claude_dir),
         agent_runtime: Arc::new(DummyRuntime),
         mcp_self_url: "http://127.0.0.1:8080/api/mcp".to_string(),
+        active_scope_jobs: Arc::new(tokio::sync::Mutex::new(std::collections::HashSet::new())),
     };
 
     let app = build_router(state);
@@ -211,6 +213,7 @@ async fn paginates_and_filters_problem_bank_over_http() {
         claude_auth: ClaudeAuthManager::new("claude", claude_dir),
         agent_runtime: Arc::new(DummyRuntime),
         mcp_self_url: "http://127.0.0.1:8080/api/mcp".to_string(),
+        active_scope_jobs: Arc::new(tokio::sync::Mutex::new(std::collections::HashSet::new())),
     };
 
     let app = build_router(state);

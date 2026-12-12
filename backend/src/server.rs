@@ -2,8 +2,8 @@ use crate::agent_runtime::{AgentRuntime, ClaudeCliRuntime};
 use crate::claude_auth::ClaudeAuthManager;
 use crate::db::{get_user_settings, update_user_preferences, update_user_settings, UserProfile, UserSettings};
 use crate::exam_scopes::{
-    advance_onboarding_chat, create_exam_scope, generate_study_materials, get_exam_scope,
-    list_exam_scopes, CreateExamScopeInput,
+    advance_onboarding_chat, create_exam_scope, get_exam_scope, list_exam_scopes,
+    spawn_background_scope_generation, CreateExamScopeInput,
 };
 use crate::grading::{
     list_problem_attempts, submit_problem_attempt_and_grade, ProblemAttemptView,
@@ -54,6 +54,7 @@ pub struct AppState {
     pub claude_auth: ClaudeAuthManager,
     pub agent_runtime: Arc<dyn AgentRuntime>,
     pub mcp_self_url: String,
+    pub active_scope_jobs: Arc<tokio::sync::Mutex<std::collections::HashSet<Uuid>>>,
 }
 
 #[derive(Debug)]
@@ -652,13 +653,29 @@ async fn post_generate_scope_materials_handler(
     State(state): State<AppState>,
     AxumPath(scope_id): AxumPath<Uuid>,
 ) -> Result<Json<Value>, ApiError> {
-    let scope = generate_study_materials(
-        &state.pool,
-        &state.skills_dir,
-        state.agent_runtime.clone(),
-        scope_id,
-    )
-    .await?;
+    let is_already_running = {
+        let guard = state.active_scope_jobs.lock().await;
+        guard.contains(&scope_id)
+    };
+
+    if !is_already_running {
+        sqlx::query(
+            "UPDATE exam_scopes SET generation_status = 'generating', generation_error = NULL, updated_at = NOW() WHERE id = $1",
+        )
+        .bind(scope_id)
+        .execute(&state.pool)
+        .await?;
+
+        spawn_background_scope_generation(
+            state.pool.clone(),
+            state.skills_dir.clone(),
+            state.agent_runtime.clone(),
+            state.active_scope_jobs.clone(),
+            scope_id,
+        );
+    }
+
+    let scope = get_exam_scope(&state.pool, scope_id).await?;
     Ok(Json(
         serde_json::to_value(scope).map_err(anyhow::Error::from)?,
     ))

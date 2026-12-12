@@ -36,6 +36,20 @@ pub struct AgentInvocation {
     pub json_schema: Option<Value>,
     pub mcp_server_url: Option<String>,
     pub model: Option<String>,
+    pub autocompact_tokens: Option<u32>,
+}
+
+impl AgentInvocation {
+    pub fn new(system_prompt: String, input: AgentPromptInput) -> Self {
+        Self {
+            system_prompt,
+            input,
+            json_schema: None,
+            mcp_server_url: None,
+            model: None,
+            autocompact_tokens: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -80,6 +94,12 @@ pub fn build_claude_cli_args(invocation: &AgentInvocation) -> Vec<String> {
     if let Some(model) = &invocation.model {
         args.push("--model".to_string());
         args.push(model.clone());
+    }
+
+    if let Some(tokens) = invocation.autocompact_tokens {
+        let clamped = tokens.max(100_000);
+        args.push("--autocompact".to_string());
+        args.push(clamped.to_string());
     }
 
     if let Some(schema) = &invocation.json_schema {

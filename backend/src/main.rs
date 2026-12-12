@@ -63,6 +63,7 @@ async fn main() -> anyhow::Result<()> {
         &pool,
         &skills_dir,
         runtime.clone(),
+        Some(mcp_self_url.clone()),
         active_scope_jobs.clone(),
     )
     .await;

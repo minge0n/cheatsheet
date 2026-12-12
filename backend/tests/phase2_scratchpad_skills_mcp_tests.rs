@@ -145,7 +145,15 @@ async fn mcp_server_lists_tools_patches_scratchpad_and_creates_study_unit_revisi
     .await
     .expect("insert rev 1");
 
-    let ctx = McpContext { pool: pool.clone(), user_id };
+    let ctx = McpContext {
+        pool: pool.clone(),
+        user_id,
+        storage_dir: None,
+        skills_dir: None,
+        runtime: None,
+        active_scope_jobs: None,
+        mcp_self_url: None,
+    };
 
     let list_resp = handle_mcp_jsonrpc(
         &ctx,

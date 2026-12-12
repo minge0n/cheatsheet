@@ -22,7 +22,7 @@ use crate::study::{
     send_study_chat_message, switch_study_unit_revision, SelectionContext,
 };
 use crate::textbooks::{
-    delete_textbook, extract_textbook_parallel, list_textbook_sections, list_textbooks,
+    delete_textbook, list_textbook_sections, list_textbooks, orchestrate_textbook_extraction,
     reconsolidate_textbook_from_checkpoints, register_uploaded_textbook_from_temp_file,
 };
 use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Query, State};
@@ -274,6 +274,11 @@ async fn post_mcp_handler(State(state): State<AppState>, Json(payload): Json<Val
     let ctx = McpContext {
         pool: state.pool.clone(),
         user_id: state.default_user.id,
+        storage_dir: Some(state.storage_dir.clone()),
+        skills_dir: Some(state.skills_dir.clone()),
+        runtime: Some(state.agent_runtime.clone()),
+        active_scope_jobs: Some(state.active_scope_jobs.clone()),
+        mcp_self_url: Some(state.mcp_self_url.clone()),
     };
     match handle_mcp_jsonrpc(&ctx, payload).await {
         Some(resp) => (StatusCode::OK, Json(resp)).into_response(),
@@ -410,25 +415,21 @@ async fn post_textbooks_handler(
     )
     .await?;
 
-    let concurrency = get_user_settings(&state.pool, state.default_user.id)
-        .await
-        .map(|s| s.extraction_concurrency as usize)
-        .unwrap_or(6);
-
     let bg_pool = state.pool.clone();
     let bg_storage = state.storage_dir.clone();
     let bg_skills = state.skills_dir.clone();
     let bg_runtime = state.agent_runtime.clone();
+    let bg_mcp = Some(state.mcp_self_url.clone());
     let book_id = registered.id;
 
     tokio::spawn(async move {
-        if let Err(err) = extract_textbook_parallel(
+        if let Err(err) = orchestrate_textbook_extraction(
             &bg_pool,
             &bg_storage,
             &bg_skills,
             bg_runtime,
+            bg_mcp,
             book_id,
-            concurrency,
         )
         .await
         {
@@ -463,11 +464,6 @@ async fn post_retry_textbook_extract_handler(
             .await?;
     }
 
-    let concurrency = get_user_settings(&state.pool, state.default_user.id)
-        .await
-        .map(|s| s.extraction_concurrency as usize)
-        .unwrap_or(6);
-
     sqlx::query(
         "UPDATE textbooks SET extraction_status = 'processing', error_message = NULL, updated_at = NOW() WHERE id = $1",
     )
@@ -479,15 +475,16 @@ async fn post_retry_textbook_extract_handler(
     let bg_storage = state.storage_dir.clone();
     let bg_skills = state.skills_dir.clone();
     let bg_runtime = state.agent_runtime.clone();
+    let bg_mcp = Some(state.mcp_self_url.clone());
 
     tokio::spawn(async move {
-        if let Err(err) = extract_textbook_parallel(
+        if let Err(err) = orchestrate_textbook_extraction(
             &bg_pool,
             &bg_storage,
             &bg_skills,
             bg_runtime,
+            bg_mcp,
             textbook_id,
-            concurrency,
         )
         .await
         {
@@ -646,6 +643,7 @@ async fn post_onboarding_chat_handler(
     Ok(Json(json!({
         "reply": reply,
         "messages": messages,
+        "scope": scope,
     })))
 }
 
@@ -670,6 +668,7 @@ async fn post_generate_scope_materials_handler(
             state.pool.clone(),
             state.skills_dir.clone(),
             state.agent_runtime.clone(),
+            Some(state.mcp_self_url.clone()),
             state.active_scope_jobs.clone(),
             scope_id,
         );

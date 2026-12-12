@@ -152,6 +152,7 @@ async fn passes_dont_ask_permission_mode_and_surfaces_stderr_when_subprocess_exi
         json_schema: None,
         mcp_server_url: None,
         model: Some("sonnet".to_string()),
+        autocompact_tokens: Some(800_000),
     };
 
     let args = build_claude_cli_args(&invocation);

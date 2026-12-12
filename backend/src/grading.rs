@@ -1,4 +1,5 @@
 use crate::agent_runtime::{AgentInvocation, AgentPromptInput, AgentRuntime, ImageAttachment};
+use crate::db::get_user_settings;
 use crate::exam_scopes::get_exam_scope;
 use crate::scratchpad::{get_or_create_scratchpad, patch_scratchpad_section, ScratchpadScope};
 use crate::skills::{compose_system_prompt, load_skill, OutputLanguage, PromptLanguageContract};
@@ -213,6 +214,16 @@ pub async fn submit_problem_attempt_and_grade(
         attachments.len()
     );
 
+    let user_settings = get_user_settings(pool, user_id).await.ok();
+    let main_model = user_settings
+        .as_ref()
+        .map(|s| s.main_model.as_str())
+        .filter(|m| *m != "default")
+        .map(ToOwned::to_owned);
+    let autocompact = user_settings
+        .as_ref()
+        .map(|s| s.context_window_tokens as u32);
+
     let completion = runtime
         .run(AgentInvocation {
             system_prompt,
@@ -222,7 +233,8 @@ pub async fn submit_problem_attempt_and_grade(
             },
             json_schema: Some(grader_json_schema()),
             mcp_server_url: None,
-            model: None,
+            model: main_model,
+            autocompact_tokens: autocompact,
         })
         .await?;
 

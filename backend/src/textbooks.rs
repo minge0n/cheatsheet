@@ -95,6 +95,7 @@ pub struct TextbookSectionRecord {
     pub title: String,
     pub start_page: Option<i32>,
     pub end_page: Option<i32>,
+    pub raw_slice_pdf_path: Option<String>,
     pub content_markdown: String,
 }
 
@@ -758,6 +759,27 @@ fn compute_label_depth_and_parent(kind: &str, label: &str) -> (i32, Option<Strin
     (1, None)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PdfSliceSpec {
+    pub label: String,
+    #[serde(default)]
+    pub title_hint: String,
+    #[serde(default)]
+    pub section_kind: Option<String>,
+    pub start_page: i32,
+    pub end_page: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SectionOutlinePatch {
+    pub section_id: Uuid,
+    pub chapter_label: Option<String>,
+    pub title: Option<String>,
+    pub depth: Option<i32>,
+    pub section_kind: Option<String>,
+    pub parent_section_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone)]
 struct ConsolidatedSectionDraft {
     id: Uuid,
@@ -768,6 +790,7 @@ struct ConsolidatedSectionDraft {
     parent_label: Option<String>,
     start_page: Option<i32>,
     end_page: Option<i32>,
+    raw_slice_pdf_path: Option<String>,
     content_markdown: String,
     problems: Vec<ExtractedProblemItem>,
 }
@@ -903,6 +926,7 @@ fn consolidate_chunks(
                     parent_label,
                     start_page: s_page,
                     end_page: e_page,
+                    raw_slice_pdf_path: None,
                     content_markdown: sec.content_markdown.trim().to_string(),
                     problems: Vec::new(),
                 });
@@ -949,6 +973,7 @@ fn consolidate_chunks(
                             parent_label: None,
                             start_page: d.start_page,
                             end_page: d.end_page,
+                            raw_slice_pdf_path: None,
                             content_markdown: String::new(),
                             problems: Vec::new(),
                         },
@@ -1034,9 +1059,9 @@ async fn persist_consolidated_sections_and_problems(
             r#"
             INSERT INTO textbook_sections (
                 id, textbook_id, parent_section_id, section_index, depth, section_kind,
-                chapter_label, title, start_page, end_page, content_markdown
+                chapter_label, title, start_page, end_page, raw_slice_pdf_path, content_markdown
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             "#,
         )
         .bind(d.id)
@@ -1049,6 +1074,7 @@ async fn persist_consolidated_sections_and_problems(
         .bind(&d.title)
         .bind(d.start_page)
         .bind(d.end_page)
+        .bind(&d.raw_slice_pdf_path)
         .bind(&d.content_markdown)
         .execute(&mut *tx)
         .await?;
@@ -1290,6 +1316,7 @@ pub async fn extract_textbook_parallel(
                     json_schema: Some(sch),
                     mcp_server_url: None,
                     model: model_choice,
+                    autocompact_tokens: None,
                 })
                 .await?;
 
@@ -1459,7 +1486,7 @@ pub async fn list_textbook_sections(
     let rows = sqlx::query(
         r#"
         SELECT id, textbook_id, parent_section_id, section_index, depth, section_kind,
-               chapter_label, title, start_page, end_page, content_markdown
+               chapter_label, title, start_page, end_page, raw_slice_pdf_path, content_markdown
         FROM textbook_sections
         WHERE textbook_id = $1
         ORDER BY section_index ASC
@@ -1482,8 +1509,619 @@ pub async fn list_textbook_sections(
             title: row.try_get("title")?,
             start_page: row.try_get("start_page")?,
             end_page: row.try_get("end_page")?,
+            raw_slice_pdf_path: row.try_get("raw_slice_pdf_path")?,
             content_markdown: row.try_get("content_markdown")?,
         });
     }
     Ok(items)
+}
+
+pub async fn slice_raw_pdf_range(
+    pdf_path: &Path,
+    out_slice_path: &Path,
+    start_page: i32,
+    end_page: i32,
+) -> anyhow::Result<()> {
+    if let Some(parent) = out_slice_path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let tmp_dir = out_slice_path
+        .parent()
+        .unwrap_or_else(|| Path::new("/tmp"))
+        .join(format!("pdfsep_{}", Uuid::new_v4()));
+    tokio::fs::create_dir_all(&tmp_dir).await?;
+
+    let pattern = tmp_dir.join("page_%05d.pdf");
+    let sep_out = Command::new("pdfseparate")
+        .args([
+            "-f",
+            &start_page.max(1).to_string(),
+            "-l",
+            &end_page.max(start_page).to_string(),
+            &pdf_path.to_string_lossy(),
+            &pattern.to_string_lossy(),
+        ])
+        .output()
+        .await
+        .context("failed to run pdfseparate")?;
+
+    if !sep_out.status.success() {
+        let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
+        anyhow::bail!(
+            "pdfseparate failed: {}",
+            String::from_utf8_lossy(&sep_out.stderr)
+        );
+    }
+
+    let mut page_files: Vec<PathBuf> = Vec::new();
+    let mut entries = tokio::fs::read_dir(&tmp_dir).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with("page_") && name.ends_with(".pdf") {
+            page_files.push(entry.path());
+        }
+    }
+    page_files.sort();
+
+    if page_files.is_empty() {
+        let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
+        anyhow::bail!("pdfseparate produced 0 page files");
+    }
+
+    if page_files.len() == 1 {
+        tokio::fs::copy(&page_files[0], out_slice_path).await?;
+    } else {
+        let mut unite = Command::new("pdfunite");
+        for pf in &page_files {
+            unite.arg(pf);
+        }
+        unite.arg(out_slice_path);
+        let unite_out = unite.output().await.context("failed to run pdfunite")?;
+        if !unite_out.status.success() {
+            let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
+            anyhow::bail!(
+                "pdfunite failed: {}",
+                String::from_utf8_lossy(&unite_out.stderr)
+            );
+        }
+    }
+
+    let _ = tokio::fs::remove_dir_all(&tmp_dir).await;
+    Ok(())
+}
+
+pub async fn inspect_raw_pdf_pages_data(
+    pool: &PgPool,
+    storage_dir: &Path,
+    textbook_id: Uuid,
+    start_page: i32,
+    end_page: i32,
+    include_images: bool,
+) -> anyhow::Result<(Value, Vec<ImageAttachment>)> {
+    let row = sqlx::query(
+        "SELECT title, source_format, file_path FROM textbooks WHERE id = $1",
+    )
+    .bind(textbook_id)
+    .fetch_one(pool)
+    .await?;
+    let title: String = row.try_get("title")?;
+    let source_format: String = row.try_get("source_format")?;
+    let file_path: String = row.try_get("file_path")?;
+
+    if source_format != "pdf" {
+        let raw = tokio::fs::read_to_string(&file_path).await?;
+        let lines: Vec<&str> = raw.lines().collect();
+        let total_lines = lines.len() as i32;
+        let s_idx = (start_page.max(1) - 1) as usize;
+        let e_idx = (end_page.max(start_page) as usize).min(lines.len());
+        let excerpt = if s_idx < lines.len() {
+            lines[s_idx..e_idx].join("\n")
+        } else {
+            String::new()
+        };
+        return Ok((
+            json!({
+                "textbook_id": textbook_id,
+                "title": title,
+                "source_format": source_format,
+                "total_pages": total_lines,
+                "inspected_range": [start_page, end_page],
+                "raw_text": excerpt,
+            }),
+            Vec::new(),
+        ));
+    }
+
+    let pdf_path = Path::new(&file_path);
+    let info_out = Command::new("pdfinfo").arg(pdf_path).output().await?;
+    let info_str = String::from_utf8_lossy(&info_out.stdout);
+    let total_pages = info_str
+        .lines()
+        .find_map(|l| l.strip_prefix("Pages:").and_then(|r| r.trim().parse::<i32>().ok()))
+        .unwrap_or(1)
+        .max(1);
+
+    let clamped_start = start_page.clamp(1, total_pages);
+    let clamped_end = end_page.clamp(clamped_start, (clamped_start + 11).min(total_pages));
+
+    let work_dir = storage_dir.join("textbooks").join(textbook_id.to_string());
+    tokio::fs::create_dir_all(&work_dir).await?;
+
+    if include_images {
+        let rendered = render_single_pdf_chunk(pdf_path, &work_dir, 9999, clamped_start, clamped_end).await?;
+        Ok((
+            json!({
+                "textbook_id": textbook_id,
+                "title": title,
+                "source_format": "pdf",
+                "raw_pdf_path": file_path,
+                "total_pages": total_pages,
+                "inspected_range": [clamped_start, clamped_end],
+                "raw_text": rendered.raw_text,
+                "returned_image_count": rendered.page_images.len(),
+            }),
+            rendered.page_images,
+        ))
+    } else {
+        let text_out = Command::new("pdftotext")
+            .args([
+                "-f",
+                &clamped_start.to_string(),
+                "-l",
+                &clamped_end.to_string(),
+                &pdf_path.to_string_lossy(),
+                "-",
+            ])
+            .output()
+            .await?;
+        let raw_text = String::from_utf8_lossy(&text_out.stdout).to_string();
+        Ok((
+            json!({
+                "textbook_id": textbook_id,
+                "title": title,
+                "source_format": "pdf",
+                "raw_pdf_path": file_path,
+                "total_pages": total_pages,
+                "inspected_range": [clamped_start, clamped_end],
+                "raw_text": raw_text,
+                "returned_image_count": 0,
+            }),
+            Vec::new(),
+        ))
+    }
+}
+
+pub async fn dispatch_pdf_slices_subagents(
+    pool: &PgPool,
+    storage_dir: &Path,
+    skills_dir: &Path,
+    runtime: Arc<dyn AgentRuntime>,
+    textbook_id: Uuid,
+    slices: Vec<PdfSliceSpec>,
+) -> anyhow::Result<Value> {
+    if slices.is_empty() {
+        anyhow::bail!("slices must not be empty");
+    }
+
+    let row = sqlx::query(
+        r#"
+        SELECT id, user_id, title, source_filename, source_format, file_path,
+               extracted_markdown_path, extraction_status, total_chunks, completed_chunks, error_message
+        FROM textbooks
+        WHERE id = $1
+        "#,
+    )
+    .bind(textbook_id)
+    .fetch_one(pool)
+    .await?;
+    let book = map_textbook_row(&row)?;
+
+    let user_settings = get_user_settings(pool, book.user_id).await.ok();
+    let concurrency = user_settings
+        .as_ref()
+        .map(|s| s.extraction_concurrency as usize)
+        .unwrap_or(6)
+        .max(1);
+    let subagent_model = user_settings
+        .as_ref()
+        .map(|s| s.subagent_model.as_str())
+        .filter(|m| *m != "default")
+        .map(ToOwned::to_owned)
+        .or_else(|| Some("sonnet".to_string()));
+    let autocompact = user_settings
+        .as_ref()
+        .map(|s| s.context_window_tokens as u32);
+
+    let book_dir = storage_dir.join("textbooks").join(textbook_id.to_string());
+    let slices_dir = book_dir.join("slices");
+    tokio::fs::create_dir_all(&slices_dir).await?;
+
+    sqlx::query("DELETE FROM textbook_chunk_results WHERE textbook_id = $1")
+        .bind(textbook_id)
+        .execute(pool)
+        .await?;
+
+    let total_slices = slices.len() as i32;
+    sqlx::query(
+        r#"
+        UPDATE textbooks
+        SET extraction_status = 'processing',
+            total_chunks = $2,
+            completed_chunks = 0,
+            error_message = NULL,
+            updated_at = NOW()
+        WHERE id = $1
+        "#,
+    )
+    .bind(textbook_id)
+    .bind(total_slices)
+    .execute(pool)
+    .await?;
+
+    let extractor_skill = load_skill(skills_dir, "textbook-extractor")?;
+    let system_prompt = compose_extractor_system_prompt(&[extractor_skill]);
+    let schema = extraction_json_schema();
+    let semaphore = Arc::new(Semaphore::new(concurrency));
+
+    let mut slice_paths_by_idx: HashMap<usize, String> = HashMap::new();
+    let mut tasks = Vec::with_capacity(slices.len());
+
+    for (idx, spec) in slices.into_iter().enumerate() {
+        let sp = spec.start_page.max(1);
+        let ep = spec.end_page.max(sp);
+        let slice_pdf_path = slices_dir.join(format!("slice_{idx:03}_p{sp}_{ep}.pdf"));
+        if book.source_format == "pdf" {
+            let _ = slice_raw_pdf_range(Path::new(&book.file_path), &slice_pdf_path, sp, ep).await;
+            if slice_pdf_path.exists() {
+                slice_paths_by_idx.insert(idx, slice_pdf_path.to_string_lossy().to_string());
+            }
+        }
+
+        let sem = semaphore.clone();
+        let rt = runtime.clone();
+        let sys = system_prompt.clone();
+        let sch = schema.clone();
+        let db = pool.clone();
+        let pdf_path = PathBuf::from(&book.file_path);
+        let wdir = book_dir.clone();
+        let sub_model = subagent_model.clone();
+
+        tasks.push(tokio::spawn(async move {
+            let _permit = sem.acquire_owned().await?;
+            let chunk = render_single_pdf_chunk(&pdf_path, &wdir, idx, sp, ep).await?;
+            let hint_line = format!(
+                "Orchestrator Slice Hint — Expected Label: `{}`, Title Hint: `{}`, Kind: `{:?}`, Pages: {:?}..={:?}",
+                spec.label, spec.title_hint, spec.section_kind, chunk.start_page, chunk.end_page
+            );
+            let prompt_header = format!(
+                "Extract structured sections and unsolved practice problems from textbook chunk #{} (pages {:?}..={:?}).\n{}\nKeep the exact printed language of the pages verbatim.\n\n---\n{}",
+                idx + 1,
+                chunk.start_page,
+                chunk.end_page,
+                hint_line,
+                chunk.raw_text
+            );
+
+            let completion = rt
+                .run(AgentInvocation {
+                    system_prompt: sys,
+                    input: AgentPromptInput {
+                        text: prompt_header,
+                        images: chunk.page_images,
+                    },
+                    json_schema: Some(sch),
+                    mcp_server_url: None,
+                    model: sub_model,
+                    autocompact_tokens: autocompact,
+                })
+                .await?;
+
+            let parsed = parse_chunk_payload(completion.structured_output, &completion.text)?;
+            let serialized = serde_json::to_value(&parsed)?;
+
+            sqlx::query(
+                r#"
+                INSERT INTO textbook_chunk_results (textbook_id, chunk_index, start_page, end_page, payload_json)
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (textbook_id, chunk_index)
+                DO UPDATE SET payload_json = EXCLUDED.payload_json, created_at = NOW()
+                "#,
+            )
+            .bind(textbook_id)
+            .bind(idx as i32)
+            .bind(Some(sp))
+            .bind(Some(ep))
+            .bind(serialized)
+            .execute(&db)
+            .await?;
+
+            sqlx::query(
+                r#"
+                UPDATE textbooks
+                SET completed_chunks = (SELECT COUNT(*)::INTEGER FROM textbook_chunk_results WHERE textbook_id = $1),
+                    updated_at = NOW()
+                WHERE id = $1
+                "#,
+            )
+            .bind(textbook_id)
+            .execute(&db)
+            .await?;
+
+            Ok::<(usize, Option<i32>, Option<i32>, ExtractedChunkPayload), anyhow::Error>((
+                idx,
+                Some(sp),
+                Some(ep),
+                parsed,
+            ))
+        }));
+    }
+
+    let joined = join_all(tasks).await;
+    let mut ordered = Vec::with_capacity(joined.len());
+    let mut slice_ranges: Vec<(i32, i32, String)> = Vec::new();
+    for res in joined {
+        let (idx, sp, ep, payload) = res??;
+        if let (Some(s), Some(e), Some(p)) = (sp, ep, slice_paths_by_idx.get(&idx)) {
+            slice_ranges.push((s, e, p.clone()));
+        }
+        ordered.push((idx, sp, ep, payload));
+    }
+    ordered.sort_by_key(|(idx, _, _, _)| *idx);
+
+    let mut drafts = consolidate_chunks(ordered);
+    for d in &mut drafts {
+        if let (Some(sp), Some(ep)) = (d.start_page, d.end_page) {
+            if let Some((_, _, path)) = slice_ranges
+                .iter()
+                .find(|(s, e, _)| *s <= ep && *e >= sp)
+            {
+                d.raw_slice_pdf_path = Some(path.clone());
+            }
+        }
+    }
+
+    let _ = persist_consolidated_sections_and_problems(pool, &book, &book_dir, drafts).await?;
+    let sections = list_textbook_sections(pool, textbook_id).await?;
+    let problem_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM problems WHERE textbook_id = $1 AND origin = 'textbook_extracted'",
+    )
+    .bind(textbook_id)
+    .fetch_one(pool)
+    .await?;
+
+    let summary_sections: Vec<Value> = sections
+        .iter()
+        .map(|s| {
+            json!({
+                "id": s.id,
+                "parent_section_id": s.parent_section_id,
+                "depth": s.depth,
+                "section_kind": s.section_kind,
+                "chapter_label": s.chapter_label,
+                "title": s.title,
+                "start_page": s.start_page,
+                "end_page": s.end_page,
+                "raw_slice_pdf_path": s.raw_slice_pdf_path,
+                "markdown_chars": s.content_markdown.len(),
+            })
+        })
+        .collect();
+
+    Ok(json!({
+        "textbook_id": textbook_id,
+        "extracted_problem_count": problem_count,
+        "sections": summary_sections,
+    }))
+}
+
+pub async fn patch_textbook_outline_data(
+    pool: &PgPool,
+    storage_dir: &Path,
+    textbook_id: Uuid,
+    updates: Vec<SectionOutlinePatch>,
+) -> anyhow::Result<Value> {
+    for patch in &updates {
+        if let Some(label) = &patch.chapter_label {
+            sqlx::query("UPDATE textbook_sections SET chapter_label = $2 WHERE id = $1 AND textbook_id = $3")
+                .bind(patch.section_id)
+                .bind(label.trim())
+                .bind(textbook_id)
+                .execute(pool)
+                .await?;
+        }
+        if let Some(title) = &patch.title {
+            sqlx::query("UPDATE textbook_sections SET title = $2 WHERE id = $1 AND textbook_id = $3")
+                .bind(patch.section_id)
+                .bind(title.trim())
+                .bind(textbook_id)
+                .execute(pool)
+                .await?;
+        }
+        if let Some(depth) = patch.depth {
+            sqlx::query("UPDATE textbook_sections SET depth = $2 WHERE id = $1 AND textbook_id = $3")
+                .bind(patch.section_id)
+                .bind(depth.clamp(1, 3))
+                .bind(textbook_id)
+                .execute(pool)
+                .await?;
+        }
+        if let Some(kind) = &patch.section_kind {
+            sqlx::query("UPDATE textbook_sections SET section_kind = $2 WHERE id = $1 AND textbook_id = $3")
+                .bind(patch.section_id)
+                .bind(kind.trim())
+                .bind(textbook_id)
+                .execute(pool)
+                .await?;
+        }
+        if patch.parent_section_id.is_some() {
+            sqlx::query("UPDATE textbook_sections SET parent_section_id = $2 WHERE id = $1 AND textbook_id = $3")
+                .bind(patch.section_id)
+                .bind(patch.parent_section_id)
+                .bind(textbook_id)
+                .execute(pool)
+                .await?;
+        }
+    }
+
+    let book_title: String = sqlx::query_scalar("SELECT title FROM textbooks WHERE id = $1")
+        .bind(textbook_id)
+        .fetch_one(pool)
+        .await?;
+    let sections = list_textbook_sections(pool, textbook_id).await?;
+    let mut combined = format!("# {book_title}\n\n");
+    for s in &sections {
+        let hashes = "#".repeat((s.depth as usize + 1).clamp(2, 4));
+        combined.push_str(&format!(
+            "{hashes} {} — {}\n\n{}\n\n",
+            s.chapter_label, s.title, s.content_markdown
+        ));
+    }
+
+    let book_dir = storage_dir.join("textbooks").join(textbook_id.to_string());
+    tokio::fs::create_dir_all(&book_dir).await?;
+    let md_path = book_dir.join("extracted.md");
+    tokio::fs::write(&md_path, &combined).await?;
+
+    sqlx::query(
+        "UPDATE textbooks SET extraction_status = 'completed', extracted_markdown_path = $2, updated_at = NOW() WHERE id = $1",
+    )
+    .bind(textbook_id)
+    .bind(md_path.to_string_lossy().to_string())
+    .execute(pool)
+    .await?;
+
+    Ok(json!({
+        "textbook_id": textbook_id,
+        "patched_count": updates.len(),
+        "total_sections": sections.len(),
+        "status": "completed",
+    }))
+}
+
+pub async fn orchestrate_textbook_extraction(
+    pool: &PgPool,
+    storage_dir: &Path,
+    skills_dir: &Path,
+    runtime: Arc<dyn AgentRuntime>,
+    mcp_server_url: Option<String>,
+    textbook_id: Uuid,
+) -> anyhow::Result<TextbookRecord> {
+    let row = sqlx::query(
+        r#"
+        SELECT id, user_id, title, source_filename, source_format, file_path,
+               extracted_markdown_path, extraction_status, total_chunks, completed_chunks, error_message
+        FROM textbooks
+        WHERE id = $1
+        "#,
+    )
+    .bind(textbook_id)
+    .fetch_one(pool)
+    .await?;
+    let book = map_textbook_row(&row)?;
+
+    let user_settings = get_user_settings(pool, book.user_id).await.ok();
+    let concurrency = user_settings
+        .as_ref()
+        .map(|s| s.extraction_concurrency as usize)
+        .unwrap_or(6)
+        .max(1);
+
+    if book.source_format != "pdf" {
+        return extract_textbook_parallel(
+            pool,
+            storage_dir,
+            skills_dir,
+            runtime,
+            textbook_id,
+            concurrency,
+        )
+        .await;
+    }
+
+    let main_model = user_settings
+        .as_ref()
+        .map(|s| s.main_model.as_str())
+        .filter(|m| *m != "default")
+        .map(ToOwned::to_owned)
+        .or_else(|| Some("opus".to_string()));
+    let autocompact = user_settings
+        .as_ref()
+        .map(|s| s.context_window_tokens as u32)
+        .or(Some(800_000));
+
+    let orch_skill = load_skill(skills_dir, "textbook-orchestrator")?;
+    let system_prompt = compose_extractor_system_prompt(&[orch_skill]);
+
+    let prompt = format!(
+        "Orchestrate extraction for uploaded PDF textbook.\nTextbook ID: {}\nTitle: {}\nSource Filename: {}\n\nStep 1: Call `inspect_raw_pdf_pages` on the opening pages to read the Table of Contents and total page count.\nStep 2: Plan logical chapter/section slices and call `dispatch_pdf_extraction_subagents`.\nStep 3: Review the consolidated outline and call `review_and_patch_textbook_outline` to finalize.",
+        book.id, book.title, book.source_filename
+    );
+
+    sqlx::query(
+        "UPDATE textbooks SET extraction_status = 'processing', error_message = NULL, updated_at = NOW() WHERE id = $1",
+    )
+    .bind(textbook_id)
+    .execute(pool)
+    .await?;
+
+    let run_res = runtime
+        .run(AgentInvocation {
+            system_prompt,
+            input: AgentPromptInput {
+                text: prompt,
+                images: Vec::new(),
+            },
+            json_schema: None,
+            mcp_server_url,
+            model: main_model,
+            autocompact_tokens: autocompact,
+        })
+        .await;
+
+    if let Err(err) = run_res {
+        let msg = err.to_string();
+        let _ = sqlx::query(
+            "UPDATE textbooks SET extraction_status = 'failed', error_message = $2, updated_at = NOW() WHERE id = $1",
+        )
+        .bind(textbook_id)
+        .bind(&msg)
+        .execute(pool)
+        .await;
+        return Err(err);
+    }
+
+    let existing_sections: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM textbook_sections WHERE textbook_id = $1")
+            .bind(textbook_id)
+            .fetch_one(pool)
+            .await?;
+
+    if existing_sections == 0 {
+        return extract_textbook_parallel(
+            pool,
+            storage_dir,
+            skills_dir,
+            runtime,
+            textbook_id,
+            concurrency,
+        )
+        .await;
+    }
+
+    let updated_row = sqlx::query(
+        r#"
+        UPDATE textbooks
+        SET extraction_status = 'completed',
+            completed_chunks = GREATEST(completed_chunks, total_chunks),
+            updated_at = NOW()
+        WHERE id = $1
+        RETURNING id, user_id, title, source_filename, source_format, file_path,
+                  extracted_markdown_path, extraction_status, total_chunks, completed_chunks, error_message
+        "#,
+    )
+    .bind(textbook_id)
+    .fetch_one(pool)
+    .await?;
+
+    map_textbook_row(&updated_row)
 }

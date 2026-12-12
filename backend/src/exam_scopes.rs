@@ -46,6 +46,26 @@ pub struct ExamScopeRecord {
     pub onboarding_session_id: Option<Uuid>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlannedStudyUnitSpec {
+    pub unit_index: i32,
+    pub title: String,
+    #[serde(default)]
+    pub section_ids: Vec<Uuid>,
+    #[serde(default)]
+    pub problem_ids: Vec<Uuid>,
+    #[serde(default)]
+    pub authoring_brief: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SingleSubagentUnitPayload {
+    title: String,
+    content_markdown: String,
+    #[serde(default)]
+    recommended_problem_ids: Vec<RecommendedProblemItem>,
+}
+
 #[derive(Debug, Deserialize)]
 struct GeneratedScopeUnitsPayload {
     units: Vec<GeneratedUnitItem>,
@@ -431,16 +451,15 @@ pub async fn advance_onboarding_chat(
     )
     .await?;
 
-    let tutor_model = get_user_settings(pool, scope.user_id)
-        .await
-        .ok()
-        .and_then(|s| {
-            if s.tutor_model == "default" {
-                None
-            } else {
-                Some(s.tutor_model)
-            }
-        });
+    let user_settings = get_user_settings(pool, scope.user_id).await.ok();
+    let main_model = user_settings
+        .as_ref()
+        .map(|s| s.main_model.as_str())
+        .filter(|m| *m != "default")
+        .map(ToOwned::to_owned);
+    let autocompact = user_settings
+        .as_ref()
+        .map(|s| s.context_window_tokens as u32);
 
     let diag_skill = load_skill(skills_dir, "level-diagnostician")?;
     let system_prompt = compose_system_prompt(
@@ -475,7 +494,8 @@ pub async fn advance_onboarding_chat(
             },
             json_schema: None,
             mcp_server_url,
-            model: tutor_model,
+            model: main_model,
+            autocompact_tokens: autocompact,
         })
         .await?;
 
@@ -806,6 +826,7 @@ async fn generate_study_materials_inner(
                     json_schema: Some(sch),
                     mcp_server_url: None,
                     model: model_choice,
+                    autocompact_tokens: None,
                 })
                 .await?;
 
@@ -1023,10 +1044,657 @@ pub async fn generate_study_materials(
     }
 }
 
+async fn ensure_scope_problems_cloned(
+    pool: &PgPool,
+    user_id: Uuid,
+    exam_scope_id: Uuid,
+) -> anyhow::Result<()> {
+    let existing_scope_problems: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM problems WHERE exam_scope_id = $1")
+            .bind(exam_scope_id)
+            .fetch_one(pool)
+            .await?;
+
+    if existing_scope_problems > 0 {
+        return Ok(());
+    }
+
+    let candidate_problems = sqlx::query(
+        r#"
+        WITH RECURSIVE selected_sections AS (
+            SELECT src.textbook_id, src.section_id
+            FROM exam_scope_sources src
+            WHERE src.exam_scope_id = $1
+
+            UNION
+
+            SELECT ss.textbook_id, child.id AS section_id
+            FROM textbook_sections child
+            JOIN selected_sections ss ON child.parent_section_id = ss.section_id
+        )
+        SELECT DISTINCT p.id, p.textbook_id, p.textbook_section_id, p.display_order,
+               p.problem_type, p.difficulty, p.prompt_markdown, p.choices_json,
+               p.reference_solution_markdown, p.grading_rubric_markdown, p.concept_tags
+        FROM problems p
+        JOIN selected_sections ss ON ss.textbook_id = p.textbook_id
+        WHERE p.origin = 'textbook_extracted'
+          AND p.exam_scope_id IS NULL
+          AND (ss.section_id IS NULL OR p.textbook_section_id = ss.section_id)
+        ORDER BY p.display_order ASC
+        "#,
+    )
+    .bind(exam_scope_id)
+    .fetch_all(pool)
+    .await?;
+
+    for (idx, row) in candidate_problems.iter().enumerate() {
+        let orig_id: Uuid = row.try_get("id")?;
+        sqlx::query(
+            r#"
+            INSERT INTO problems (
+                id, user_id, origin, textbook_id, textbook_section_id, exam_scope_id,
+                parent_problem_id, display_order, problem_type, difficulty,
+                prompt_markdown, choices_json, reference_solution_markdown,
+                grading_rubric_markdown, concept_tags, is_recommended, in_problem_bank
+            )
+            VALUES ($1, $2, 'textbook_extracted', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, FALSE, FALSE)
+            "#,
+        )
+        .bind(Uuid::new_v4())
+        .bind(user_id)
+        .bind(row.try_get::<Option<Uuid>, _>("textbook_id")?)
+        .bind(row.try_get::<Option<Uuid>, _>("textbook_section_id")?)
+        .bind(exam_scope_id)
+        .bind(orig_id)
+        .bind(idx as i32)
+        .bind(row.try_get::<String, _>("problem_type")?)
+        .bind(row.try_get::<String, _>("difficulty")?)
+        .bind(row.try_get::<String, _>("prompt_markdown")?)
+        .bind(row.try_get::<Value, _>("choices_json")?)
+        .bind(row.try_get::<String, _>("reference_solution_markdown")?)
+        .bind(row.try_get::<String, _>("grading_rubric_markdown")?)
+        .bind(row.try_get::<Value, _>("concept_tags")?)
+        .execute(pool)
+        .await?;
+    }
+
+    Ok(())
+}
+
+pub async fn inspect_scope_syllabus_data(
+    pool: &PgPool,
+    exam_scope_id: Uuid,
+) -> anyhow::Result<Value> {
+    let scope = get_exam_scope(pool, exam_scope_id).await?;
+    ensure_scope_problems_cloned(pool, scope.user_id, exam_scope_id).await?;
+
+    let section_rows = fetch_selected_section_rows(pool, exam_scope_id).await?;
+    let mut sections_json = Vec::with_capacity(section_rows.len());
+    for r in &section_rows {
+        let md_len = r.content_markdown.as_deref().map_or(0, str::len);
+        let preview: String = r
+            .content_markdown
+            .as_deref()
+            .unwrap_or("")
+            .chars()
+            .take(400)
+            .collect();
+        sections_json.push(json!({
+            "id": r.section_id,
+            "textbook_id": r.textbook_id,
+            "textbook_title": r.textbook_title,
+            "depth": r.depth,
+            "chapter_label": r.chapter_label,
+            "title": r.section_title,
+            "start_page": r.start_page,
+            "end_page": r.end_page,
+            "markdown_chars": md_len,
+            "preview": preview,
+            "user_note": r.note,
+        }));
+    }
+
+    let prob_rows = sqlx::query(
+        "SELECT id, textbook_section_id, difficulty, concept_tags, prompt_markdown FROM problems WHERE exam_scope_id = $1 ORDER BY display_order ASC",
+    )
+    .bind(exam_scope_id)
+    .fetch_all(pool)
+    .await?;
+
+    let mut problems_json = Vec::with_capacity(prob_rows.len());
+    for pr in prob_rows {
+        let pid: Uuid = pr.try_get("id")?;
+        let sec_id: Option<Uuid> = pr.try_get("textbook_section_id")?;
+        let diff: String = pr.try_get("difficulty")?;
+        let tags: Value = pr.try_get("concept_tags")?;
+        let prompt_md: String = pr.try_get("prompt_markdown")?;
+        let snippet: String = prompt_md.chars().take(240).collect();
+        problems_json.push(json!({
+            "id": pid,
+            "textbook_section_id": sec_id,
+            "difficulty": diff,
+            "concept_tags": tags,
+            "prompt_preview": snippet,
+        }));
+    }
+
+    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let exam_pad = get_or_create_scratchpad(
+        pool,
+        scope.user_id,
+        ScratchpadScope::ExamScope,
+        Some(exam_scope_id),
+    )
+    .await?;
+
+    Ok(json!({
+        "exam_scope": scope,
+        "sections": sections_json,
+        "problems": problems_json,
+        "user_scratchpad": user_pad.content_markdown,
+        "exam_scope_scratchpad": exam_pad.content_markdown,
+    }))
+}
+
+fn single_unit_subagent_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "title": { "type": "string" },
+            "content_markdown": { "type": "string" },
+            "recommended_problem_ids": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "problem_id": { "type": "string" },
+                        "reason": { "type": "string" }
+                    },
+                    "required": ["problem_id", "reason"]
+                }
+            }
+        },
+        "required": ["title", "content_markdown", "recommended_problem_ids"]
+    })
+}
+
+pub async fn dispatch_unit_plans_subagents(
+    pool: &PgPool,
+    skills_dir: &Path,
+    runtime: Arc<dyn AgentRuntime>,
+    exam_scope_id: Uuid,
+    mut unit_plans: Vec<PlannedStudyUnitSpec>,
+) -> anyhow::Result<Value> {
+    if unit_plans.is_empty() {
+        anyhow::bail!("unit_plans cannot be empty");
+    }
+    unit_plans.sort_by_key(|p| p.unit_index);
+
+    let scope = get_exam_scope(pool, exam_scope_id).await?;
+    ensure_scope_problems_cloned(pool, scope.user_id, exam_scope_id).await?;
+
+    let user_settings = get_user_settings(pool, scope.user_id).await.ok();
+    let concurrency = user_settings
+        .as_ref()
+        .map(|s| s.extraction_concurrency as usize)
+        .unwrap_or(6)
+        .max(1);
+    let subagent_model = user_settings
+        .as_ref()
+        .map(|s| s.subagent_model.as_str())
+        .filter(|m| *m != "default")
+        .map(ToOwned::to_owned)
+        .or_else(|| Some("sonnet".to_string()));
+    let autocompact = user_settings
+        .as_ref()
+        .map(|s| s.context_window_tokens as u32)
+        .or(Some(800_000));
+
+    let total_units = unit_plans.len() as i32;
+    sqlx::query(
+        r#"
+        UPDATE exam_scopes
+        SET generation_status = 'generating',
+            total_units = $2,
+            completed_units = 0,
+            generation_error = NULL,
+            updated_at = NOW()
+        WHERE id = $1
+        "#,
+    )
+    .bind(exam_scope_id)
+    .bind(total_units)
+    .execute(pool)
+    .await?;
+
+    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let exam_pad = get_or_create_scratchpad(
+        pool,
+        scope.user_id,
+        ScratchpadScope::ExamScope,
+        Some(exam_scope_id),
+    )
+    .await?;
+
+    let author_skill = load_skill(skills_dir, "study-note-author")?;
+    let ui_skill = load_skill(skills_dir, "open-intelligent-ui")?;
+    let system_prompt = compose_system_prompt(
+        "You are a focused study-unit authoring subagent writing one deep, exam-ready unit with native LaTeX derivations, interactive sandbox widgets, and problem placements.",
+        &[author_skill, ui_skill],
+        &PromptLanguageContract {
+            output_language: OutputLanguage::from_db(&scope.output_language),
+            preserve_english_terms: scope.preserve_english_terms,
+        },
+        Some(&user_pad.content_markdown),
+        Some(&exam_pad.content_markdown),
+    );
+    let schema = single_unit_subagent_schema();
+    let semaphore = Arc::new(Semaphore::new(concurrency));
+
+    let mut tasks = Vec::with_capacity(unit_plans.len());
+    for (idx, plan) in unit_plans.into_iter().enumerate() {
+        let sem = semaphore.clone();
+        let rt = runtime.clone();
+        let sys = system_prompt.clone();
+        let sch = schema.clone();
+        let db = pool.clone();
+        let sub_model = subagent_model.clone();
+        let scope_title = scope.title.clone();
+
+        tasks.push(tokio::spawn(async move {
+            let _permit = sem.acquire_owned().await?;
+
+            let mut full_sections_md = String::new();
+            if !plan.section_ids.is_empty() {
+                let sec_rows = sqlx::query(
+                    r#"
+                    SELECT chapter_label, title, start_page, end_page, content_markdown
+                    FROM textbook_sections
+                    WHERE id = ANY($1)
+                    ORDER BY section_index ASC
+                    "#,
+                )
+                .bind(&plan.section_ids)
+                .fetch_all(&db)
+                .await?;
+
+                for sr in sec_rows {
+                    let lbl: String = sr.try_get("chapter_label")?;
+                    let ttl: String = sr.try_get("title")?;
+                    let sp: Option<i32> = sr.try_get("start_page")?;
+                    let ep: Option<i32> = sr.try_get("end_page")?;
+                    let md: String = sr.try_get("content_markdown")?;
+                    full_sections_md.push_str(&format!(
+                        "### Section {lbl} — {ttl} (pages {sp:?}..={ep:?})\n{md}\n\n"
+                    ));
+                }
+            }
+
+            let mut problems_catalog = String::new();
+            if !plan.problem_ids.is_empty() {
+                let p_rows = sqlx::query(
+                    "SELECT id, difficulty, concept_tags, prompt_markdown FROM problems WHERE id = ANY($1) ORDER BY display_order ASC",
+                )
+                .bind(&plan.problem_ids)
+                .fetch_all(&db)
+                .await?;
+                for pr in p_rows {
+                    let pid: Uuid = pr.try_get("id")?;
+                    let diff: String = pr.try_get("difficulty")?;
+                    let tags: Value = pr.try_get("concept_tags")?;
+                    let pmd: String = pr.try_get("prompt_markdown")?;
+                    problems_catalog.push_str(&format!(
+                        "- Problem ID: {pid} (difficulty: {diff}, tags: {tags}): {pmd}\n"
+                    ));
+                }
+            }
+
+            let prompt = format!(
+                "Exam Scope: `{scope_title}`\nPlanned Unit Title: {}\nOrchestrator Authoring Brief: {}\n\n## Full Source Textbook Sections\n{}\n\n## Assigned Unit Problems (Embed core problems inline via `:::problem{{id=\"<UUID>\"}}` and select high-yield ones in `recommended_problem_ids`)\n{}",
+                plan.title,
+                plan.authoring_brief,
+                if full_sections_md.is_empty() {
+                    "(Prerequisite bridge or synthesis unit without direct section excerpt — author from domain fundamentals and scratchpad context)"
+                } else {
+                    &full_sections_md
+                },
+                if problems_catalog.is_empty() {
+                    "(No problems assigned to this unit)"
+                } else {
+                    &problems_catalog
+                }
+            );
+
+            let completion = rt
+                .run(AgentInvocation {
+                    system_prompt: sys,
+                    input: AgentPromptInput {
+                        text: prompt,
+                        images: Vec::new(),
+                    },
+                    json_schema: Some(sch),
+                    mcp_server_url: None,
+                    model: sub_model,
+                    autocompact_tokens: autocompact,
+                })
+                .await?;
+
+            let parsed: SingleSubagentUnitPayload =
+                if let Some(val) = completion.structured_output {
+                    if val.get("units").is_some() {
+                        let wrapped: GeneratedScopeUnitsPayload = serde_json::from_value(val)?;
+                        let first = wrapped.units.into_iter().next().unwrap_or(GeneratedUnitItem {
+                            title: plan.title.clone(),
+                            content_markdown: format!("# {}\n", plan.title),
+                            recommended_problem_ids: Vec::new(),
+                        });
+                        SingleSubagentUnitPayload {
+                            title: first.title,
+                            content_markdown: first.content_markdown,
+                            recommended_problem_ids: first.recommended_problem_ids,
+                        }
+                    } else {
+                        serde_json::from_value(val)?
+                    }
+                } else {
+                    let trimmed = completion.text.trim();
+                    let slice = if let (Some(s), Some(e)) = (trimmed.find('{'), trimmed.rfind('}'))
+                    {
+                        &trimmed[s..=e]
+                    } else {
+                        trimmed
+                    };
+                    serde_json::from_str(slice)?
+                };
+
+            sqlx::query(
+                "UPDATE exam_scopes SET completed_units = completed_units + 1, updated_at = NOW() WHERE id = $1",
+            )
+            .bind(exam_scope_id)
+            .execute(&db)
+            .await?;
+
+            Ok::<(usize, Vec<Uuid>, SingleSubagentUnitPayload), anyhow::Error>((
+                idx,
+                plan.problem_ids,
+                parsed,
+            ))
+        }));
+    }
+
+    let joined = join_all(tasks).await;
+    let mut ordered = Vec::with_capacity(joined.len());
+    for res in joined {
+        ordered.push(res??);
+    }
+    ordered.sort_by_key(|(idx, _, _)| *idx);
+
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM study_units WHERE exam_scope_id = $1")
+        .bind(exam_scope_id)
+        .execute(&mut *tx)
+        .await?;
+
+    let rev_summary = if scope.output_language == "en" {
+        "Initial subagent unit generation"
+    } else {
+        "서브에이전트 초기 학습 노트 생성"
+    };
+    let mut digest = Vec::with_capacity(ordered.len());
+
+    for (idx, assigned_probs, mut unit) in ordered {
+        let unit_id = Uuid::new_v4();
+
+        if assigned_probs.len() <= 8 {
+            for pid in &assigned_probs {
+                if !unit.content_markdown.contains(&pid.to_string()) {
+                    unit.content_markdown
+                        .push_str(&format!("\n\n:::problem{{id=\"{pid}\"}}\n:::\n"));
+                }
+            }
+        }
+
+        sqlx::query(
+            r#"
+            INSERT INTO study_units (id, exam_scope_id, unit_index, title, active_revision_number)
+            VALUES ($1, $2, $3, $4, 1)
+            "#,
+        )
+        .bind(unit_id)
+        .bind(exam_scope_id)
+        .bind(idx as i32)
+        .bind(&unit.title)
+        .execute(&mut *tx)
+        .await?;
+
+        for pid in &assigned_probs {
+            sqlx::query("UPDATE problems SET study_unit_id = $2 WHERE id = $1 AND exam_scope_id = $3")
+                .bind(*pid)
+                .bind(unit_id)
+                .bind(exam_scope_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+
+        sqlx::query(
+            r#"
+            INSERT INTO study_unit_revisions (id, study_unit_id, revision_number, change_summary, content_markdown)
+            VALUES ($1, $2, 1, $3, $4)
+            "#,
+        )
+        .bind(Uuid::new_v4())
+        .bind(unit_id)
+        .bind(rev_summary)
+        .bind(&unit.content_markdown)
+        .execute(&mut *tx)
+        .await?;
+
+        let rec_count = unit.recommended_problem_ids.len();
+        for rec in unit.recommended_problem_ids {
+            if let Ok(rec_id) = Uuid::parse_str(rec.problem_id.trim()) {
+                sqlx::query(
+                    "UPDATE problems SET is_recommended = TRUE, recommendation_reason = $2 WHERE id = $1 AND exam_scope_id = $3",
+                )
+                .bind(rec_id)
+                .bind(&rec.reason)
+                .bind(exam_scope_id)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+
+        digest.push(json!({
+            "study_unit_id": unit_id,
+            "unit_index": idx,
+            "title": unit.title,
+            "markdown_chars": unit.content_markdown.len(),
+            "interactive_widget_count": unit.content_markdown.matches(":::interactive-ui").count(),
+            "assigned_problem_count": assigned_probs.len(),
+            "recommended_problem_count": rec_count,
+        }));
+    }
+
+    tx.commit().await?;
+
+    Ok(json!({
+        "exam_scope_id": exam_scope_id,
+        "generated_units": digest,
+    }))
+}
+
+pub async fn finalize_scope_generation_data(
+    pool: &PgPool,
+    exam_scope_id: Uuid,
+    roadmap_summary_markdown: &str,
+) -> anyhow::Result<ExamScopeRecord> {
+    let scope = get_exam_scope(pool, exam_scope_id).await?;
+
+    let last_unit_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM study_units WHERE exam_scope_id = $1 ORDER BY unit_index DESC LIMIT 1",
+    )
+    .bind(exam_scope_id)
+    .fetch_optional(pool)
+    .await?;
+
+    if let Some(uid) = last_unit_id {
+        sqlx::query(
+            "UPDATE problems SET study_unit_id = $2 WHERE exam_scope_id = $1 AND study_unit_id IS NULL",
+        )
+        .bind(exam_scope_id)
+        .bind(uid)
+        .execute(pool)
+        .await?;
+    }
+
+    if !roadmap_summary_markdown.trim().is_empty() {
+        let _ = crate::scratchpad::patch_scratchpad_section(
+            pool,
+            scope.user_id,
+            ScratchpadScope::ExamScope,
+            Some(exam_scope_id),
+            "Study Roadmap",
+            roadmap_summary_markdown.trim(),
+        )
+        .await;
+    }
+
+    let existing_study_sessions: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM chat_sessions WHERE exam_scope_id = $1 AND session_kind = 'study'",
+    )
+    .bind(exam_scope_id)
+    .fetch_one(pool)
+    .await?;
+
+    if existing_study_sessions == 0 {
+        let default_chat_title = if scope.output_language == "en" {
+            "AI Tutor Session 1"
+        } else {
+            "AI 튜터 세션 1"
+        };
+        sqlx::query(
+            "INSERT INTO chat_sessions (id, user_id, exam_scope_id, session_kind, title) VALUES ($1, $2, $3, 'study', $4)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(scope.user_id)
+        .bind(exam_scope_id)
+        .bind(default_chat_title)
+        .execute(pool)
+        .await?;
+    }
+
+    sqlx::query(
+        r#"
+        UPDATE exam_scopes
+        SET onboarding_completed = TRUE,
+            generation_status = 'ready',
+            completed_units = GREATEST(completed_units, total_units),
+            generation_error = NULL,
+            updated_at = NOW()
+        WHERE id = $1
+        "#,
+    )
+    .bind(exam_scope_id)
+    .execute(pool)
+    .await?;
+
+    get_exam_scope(pool, exam_scope_id).await
+}
+
+pub async fn orchestrate_study_materials_generation(
+    pool: &PgPool,
+    skills_dir: &Path,
+    runtime: Arc<dyn AgentRuntime>,
+    mcp_server_url: Option<String>,
+    exam_scope_id: Uuid,
+) -> anyhow::Result<ExamScopeRecord> {
+    let scope = get_exam_scope(pool, exam_scope_id).await?;
+    let user_settings = get_user_settings(pool, scope.user_id).await.ok();
+    let main_model = user_settings
+        .as_ref()
+        .map(|s| s.main_model.as_str())
+        .filter(|m| *m != "default")
+        .map(ToOwned::to_owned)
+        .or_else(|| Some("opus".to_string()));
+    let autocompact = user_settings
+        .as_ref()
+        .map(|s| s.context_window_tokens as u32)
+        .or(Some(800_000));
+
+    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let exam_pad = get_or_create_scratchpad(
+        pool,
+        scope.user_id,
+        ScratchpadScope::ExamScope,
+        Some(exam_scope_id),
+    )
+    .await?;
+
+    let orch_skill = load_skill(skills_dir, "curriculum-orchestrator")?;
+    let system_prompt = compose_system_prompt(
+        "You are the lead Opus Curriculum Orchestrator designing and verifying exam study materials via parallel Sonnet unit-authoring subagents.",
+        &[orch_skill],
+        &PromptLanguageContract {
+            output_language: OutputLanguage::from_db(&scope.output_language),
+            preserve_english_terms: scope.preserve_english_terms,
+        },
+        Some(&user_pad.content_markdown),
+        Some(&exam_pad.content_markdown),
+    );
+
+    let prompt = format!(
+        "Orchestrate study material generation for Exam Scope.\nExam Scope ID: {}\nTitle: {}\nDescription: {}\n\nStep 1: Call `inspect_exam_scope_syllabus`.\nStep 2: Plan tailored units and call `dispatch_study_unit_subagents`.\nStep 3: Review the generated units digest and call `finalize_exam_scope_generation`.",
+        scope.id, scope.title, scope.description
+    );
+
+    let res = runtime
+        .run(AgentInvocation {
+            system_prompt,
+            input: AgentPromptInput {
+                text: prompt,
+                images: Vec::new(),
+            },
+            json_schema: None,
+            mcp_server_url,
+            model: main_model,
+            autocompact_tokens: autocompact,
+        })
+        .await;
+
+    if let Err(err) = res {
+        let msg = err.to_string();
+        let _ = sqlx::query(
+            "UPDATE exam_scopes SET generation_status = 'failed', generation_error = $2, updated_at = NOW() WHERE id = $1",
+        )
+        .bind(exam_scope_id)
+        .bind(&msg)
+        .execute(pool)
+        .await;
+        return Err(err);
+    }
+
+    let units_created: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM study_units WHERE exam_scope_id = $1")
+            .bind(exam_scope_id)
+            .fetch_one(pool)
+            .await?;
+
+    if units_created == 0 {
+        return generate_study_materials(pool, skills_dir, runtime, exam_scope_id).await;
+    }
+
+    let latest = get_exam_scope(pool, exam_scope_id).await?;
+    if latest.generation_status != "ready" {
+        return finalize_scope_generation_data(pool, exam_scope_id, "").await;
+    }
+
+    Ok(latest)
+}
+
 pub fn spawn_background_scope_generation(
     pool: PgPool,
     skills_dir: std::path::PathBuf,
     runtime: Arc<dyn AgentRuntime>,
+    mcp_server_url: Option<String>,
     active_jobs: Arc<Mutex<HashSet<Uuid>>>,
     scope_id: Uuid,
 ) {
@@ -1038,7 +1706,15 @@ pub fn spawn_background_scope_generation(
             }
         }
 
-        if let Err(err) = generate_study_materials(&pool, &skills_dir, runtime, scope_id).await {
+        if let Err(err) = orchestrate_study_materials_generation(
+            &pool,
+            &skills_dir,
+            runtime,
+            mcp_server_url,
+            scope_id,
+        )
+        .await
+        {
             tracing::error!("exam scope generation failed for {}: {}", scope_id, err);
         }
 
@@ -1051,6 +1727,7 @@ pub async fn resume_incomplete_exam_scopes(
     pool: &PgPool,
     skills_dir: &Path,
     runtime: Arc<dyn AgentRuntime>,
+    mcp_server_url: Option<String>,
     active_jobs: Arc<Mutex<HashSet<Uuid>>>,
 ) -> anyhow::Result<()> {
     let ids: Vec<Uuid> = sqlx::query_scalar(
@@ -1064,6 +1741,7 @@ pub async fn resume_incomplete_exam_scopes(
             pool.clone(),
             skills_dir.to_path_buf(),
             runtime.clone(),
+            mcp_server_url.clone(),
             active_jobs.clone(),
             scope_id,
         );

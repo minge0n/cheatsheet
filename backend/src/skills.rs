@@ -93,6 +93,29 @@ pub fn compose_extractor_system_prompt(skills: &[LoadedSkill]) -> String {
     sections.join("\n\n")
 }
 
+pub fn markdown_formula_contract_section() -> &'static str {
+    r#"## Cheatsheet Markdown, LaTeX & Directive Formula Contract
+All study notes, chat replies, problem statements, and grading feedback render through Cheatsheet's Markdown AST + KaTeX + custom directive engine (never runtime MDX/JSX):
+1. **LaTeX Mathematics**:
+   - Inline math: `$f(x) = \int_0^x g(t)\,dt$`.
+   - Display math: `$$\begin{aligned} ... \end{aligned}$$` or `$$\begin{pmatrix} ... \end{pmatrix}$$`.
+   - Korean Hangul inside formulas (such as `$\text{돌림힘} = rF\sin\phi$`) is natively supported and automatically rendered in the UI typeface alongside KaTeX math glyphs.
+   - Never emit JSX/MDX `import` statements or `<CustomComponent />` tags.
+2. **Normalized Problem Embed Formula**:
+   ```markdown
+   :::problem{id="<PROBLEM_UUID>"}
+   :::
+   ```
+   Reference existing/scope problems exclusively via `:::problem{id="<PROBLEM_UUID>"}` on its own line closed by `:::` so student solution photos, transcriptions, and grading records stay normalized across document revisions.
+3. **Interactive Sandboxed Widget Formula (`OpenIntelligentUI`)**:
+   ```markdown
+   :::interactive-ui
+   {"title":"Widget Title","initialHeight":320,"css":"...","html":"...","jsFunctions":"...","jsExpressions":"..."}
+   :::
+   ```
+   Place a single valid JSON object inside `:::interactive-ui` and `:::` (no `<!DOCTYPE html>` or nested code fences). Style colors strictly with host Light/Dark CSS variables (`var(--cs-bg)`, `var(--cs-surface)`, `var(--cs-fg)`, `var(--cs-muted)`, `var(--cs-border)`, `var(--cs-accent)`, `var(--cs-danger)`) and optional bridge methods `window.cheatsheetSandbox.sendPrompt(text)` / `window.cheatsheetSandbox.reportHeight()`."#
+}
+
 pub fn compose_system_prompt(
     base_role_english: &str,
     skills: &[LoadedSkill],
@@ -119,6 +142,7 @@ pub fn compose_system_prompt(
         }
     };
     sections.push(lang_directive);
+    sections.push(markdown_formula_contract_section().to_string());
 
     for skill in skills {
         sections.push(format!(

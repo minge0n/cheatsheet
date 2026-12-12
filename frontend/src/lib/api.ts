@@ -108,6 +108,11 @@ function decodeUserSettings(raw: unknown): UserSettings {
     pages_per_chunk: num(raw["pages_per_chunk"], 8),
     extraction_model: parseModelChoice(raw["extraction_model"]),
     tutor_model: parseModelChoice(raw["tutor_model"]),
+    main_model:
+      raw["main_model"] === undefined ? "opus" : parseModelChoice(raw["main_model"]),
+    subagent_model:
+      raw["subagent_model"] === undefined ? "sonnet" : parseModelChoice(raw["subagent_model"]),
+    context_window_tokens: num(raw["context_window_tokens"], 800000),
   };
 }
 
@@ -561,7 +566,11 @@ export const api = {
   advanceOnboardingChat(
     scopeId: string,
     message: string | null
-  ): Promise<{ reply: string; messages: Array<ChatMessageRecord> }> {
+  ): Promise<{
+    reply: string;
+    messages: Array<ChatMessageRecord>;
+    scope: ExamScopeRecord | null;
+  }> {
     return requestJson(
       `/api/exam-scopes/${scopeId}/onboarding/chat`,
       {
@@ -574,10 +583,12 @@ export const api = {
           throw new Error("Invalid onboarding chat response");
         }
         const msgs = Array.isArray(raw["messages"]) ? raw["messages"] : [];
+        const rawScope = raw["scope"];
 
         return {
           reply: str(raw["reply"]),
           messages: msgs.map(decodeChatMessage),
+          scope: isObj(rawScope) ? decodeExamScope(rawScope) : null,
         };
       }
     );

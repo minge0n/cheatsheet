@@ -85,6 +85,9 @@ async fn persists_and_updates_full_user_settings() {
             pages_per_chunk: 12,
             extraction_model: "sonnet".to_string(),
             tutor_model: "opus".to_string(),
+            main_model: "opus".to_string(),
+            subagent_model: "sonnet".to_string(),
+            context_window_tokens: 850_000,
         },
     )
     .await
@@ -107,6 +110,9 @@ async fn persists_and_updates_full_user_settings() {
             pages_per_chunk: 8,
             extraction_model: "sonnet".to_string(),
             tutor_model: "default".to_string(),
+            main_model: "opus".to_string(),
+            subagent_model: "sonnet".to_string(),
+            context_window_tokens: 800_000,
         },
     )
     .await

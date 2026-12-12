@@ -58,9 +58,9 @@ const MODEL_LABELS: Record<ModelChoice, TranslationKey> = {
   haiku: "modelHaiku",
 };
 
-const EXTRACTION_MODEL_ORDER: Array<ModelChoice> = ["sonnet", "default", "opus", "haiku"];
+const MAIN_MODEL_ORDER: Array<ModelChoice> = ["opus", "sonnet", "default", "haiku"];
 
-const TUTOR_MODEL_ORDER: Array<ModelChoice> = ["default", "opus", "sonnet", "haiku"];
+const SUBAGENT_MODEL_ORDER: Array<ModelChoice> = ["sonnet", "opus", "haiku", "default"];
 
 function parseModel(value: string): ModelChoice {
   if (value === "sonnet" || value === "opus" || value === "haiku") {
@@ -105,11 +105,15 @@ export function SettingsPage({
     extraction_concurrency: 6,
     pages_per_chunk: 8,
     extraction_model: "sonnet",
-    tutor_model: "default",
+    tutor_model: "opus",
+    main_model: "opus",
+    subagent_model: "sonnet",
+    context_window_tokens: 800000,
   });
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [concurrencyDraft, setConcurrencyDraft] = useState("6");
   const [pagesDraft, setPagesDraft] = useState("8");
+  const [contextWindowDraft, setContextWindowDraft] = useState("800000");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -121,9 +125,21 @@ export function SettingsPage({
       .getSettings()
       .then((loaded) => {
         if (!cancelled) {
-          setForm(loaded);
+          const resolvedMainModel =
+            loaded.main_model === undefined ? loaded.tutor_model : loaded.main_model;
+          const resolvedSubagentModel =
+            loaded.subagent_model === undefined ? loaded.extraction_model : loaded.subagent_model;
+          const resolvedContextTokens =
+            loaded.context_window_tokens === undefined ? 800000 : loaded.context_window_tokens;
+          setForm({
+            ...loaded,
+            main_model: resolvedMainModel,
+            subagent_model: resolvedSubagentModel,
+            context_window_tokens: resolvedContextTokens,
+          });
           setConcurrencyDraft(String(loaded.extraction_concurrency));
           setPagesDraft(String(loaded.pages_per_chunk));
+          setContextWindowDraft(String(resolvedContextTokens));
           setError(null);
         }
       })
@@ -147,6 +163,12 @@ export function SettingsPage({
     event.preventDefault();
     const parsedConcurrency = Number.parseInt(concurrencyDraft, 10);
     const parsedPages = Number.parseInt(pagesDraft, 10);
+    const parsedContextTokens = Number.parseInt(contextWindowDraft, 10);
+    const fallbackContextTokens =
+      form.context_window_tokens === undefined ? 800000 : form.context_window_tokens;
+    const selectedMainModel = form.main_model === undefined ? form.tutor_model : form.main_model;
+    const selectedSubagentModel =
+      form.subagent_model === undefined ? form.extraction_model : form.subagent_model;
     const payload: UserSettings = {
       ...form,
       extraction_concurrency: Number.isFinite(parsedConcurrency)
@@ -155,15 +177,29 @@ export function SettingsPage({
       pages_per_chunk: Number.isFinite(parsedPages)
         ? Math.min(Math.max(parsedPages, 1), 30)
         : form.pages_per_chunk,
+      main_model: selectedMainModel,
+      subagent_model: selectedSubagentModel,
+      tutor_model: selectedMainModel,
+      extraction_model: selectedSubagentModel,
+      context_window_tokens: Number.isFinite(parsedContextTokens)
+        ? Math.min(Math.max(parsedContextTokens, 100000), 1000000)
+        : fallbackContextTokens,
     };
     setSaving(true);
     setSavedNotice(false);
     setError(null);
     try {
       const updated = await api.updateSettings(payload);
+      const updatedContextTokens =
+        updated.context_window_tokens === undefined
+          ? payload.context_window_tokens
+          : updated.context_window_tokens;
       setForm(updated);
       setConcurrencyDraft(String(updated.extraction_concurrency));
       setPagesDraft(String(updated.pages_per_chunk));
+      setContextWindowDraft(
+        String(updatedContextTokens === undefined ? 800000 : updatedContextTokens)
+      );
       onSettingsSaved(updated);
       setSavedNotice(true);
     } catch (err) {
@@ -329,20 +365,41 @@ export function SettingsPage({
                 />
               </div>
 
+              <div className="flex flex-col gap-2 sm:col-span-2">
+                <Label htmlFor={`${formId}-ctx-window`}>{t(locale, "contextWindowLabel")}</Label>
+                <Input
+                  id={`${formId}-ctx-window`}
+                  type="number"
+                  min={100000}
+                  max={1000000}
+                  step={50000}
+                  value={contextWindowDraft}
+                  disabled={formDisabled}
+                  onChange={(event) => setContextWindowDraft(event.target.value)}
+                />
+              </div>
+
               <Separator className="sm:col-span-2" />
 
               <div className="flex flex-col gap-2 sm:col-span-2">
-                <Label htmlFor={`${formId}-ext-model`}>{t(locale, "extractionModelLabel")}</Label>
+                <Label htmlFor={`${formId}-main-model`}>{t(locale, "mainModelLabel")}</Label>
                 <Select
-                  value={form.extraction_model}
+                  value={form.main_model === undefined ? form.tutor_model : form.main_model}
                   disabled={formDisabled}
-                  onValueChange={(value) => setForm((prev) => ({ ...prev, extraction_model: parseModel(value) }))}
+                  onValueChange={(value) => {
+                    const parsed = parseModel(value);
+                    setForm((prev) => ({
+                      ...prev,
+                      main_model: parsed,
+                      tutor_model: parsed,
+                    }));
+                  }}
                 >
-                  <SelectTrigger id={`${formId}-ext-model`}>
+                  <SelectTrigger id={`${formId}-main-model`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {EXTRACTION_MODEL_ORDER.map((model) => (
+                    {MAIN_MODEL_ORDER.map((model) => (
                       <SelectItem key={model} value={model}>
                         {t(locale, MODEL_LABELS[model])}
                       </SelectItem>
@@ -352,17 +409,26 @@ export function SettingsPage({
               </div>
 
               <div className="flex flex-col gap-2 sm:col-span-2">
-                <Label htmlFor={`${formId}-tutor-model`}>{t(locale, "tutorModelLabel")}</Label>
+                <Label htmlFor={`${formId}-subagent-model`}>{t(locale, "subagentModelLabel")}</Label>
                 <Select
-                  value={form.tutor_model}
+                  value={
+                    form.subagent_model === undefined ? form.extraction_model : form.subagent_model
+                  }
                   disabled={formDisabled}
-                  onValueChange={(value) => setForm((prev) => ({ ...prev, tutor_model: parseModel(value) }))}
+                  onValueChange={(value) => {
+                    const parsed = parseModel(value);
+                    setForm((prev) => ({
+                      ...prev,
+                      subagent_model: parsed,
+                      extraction_model: parsed,
+                    }));
+                  }}
                 >
-                  <SelectTrigger id={`${formId}-tutor-model`}>
+                  <SelectTrigger id={`${formId}-subagent-model`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {TUTOR_MODEL_ORDER.map((model) => (
+                    {SUBAGENT_MODEL_ORDER.map((model) => (
                       <SelectItem key={model} value={model}>
                         {t(locale, MODEL_LABELS[model])}
                       </SelectItem>

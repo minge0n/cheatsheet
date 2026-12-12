@@ -37,6 +37,22 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
   const startedRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  function applyUpdatedScope(nextScope: ExamScopeRecord): void {
+    setScope(nextScope);
+    if (nextScope.generation_status === "ready") {
+      navigate(`/scopes/${scopeId}/study`, { replace: true });
+
+      return;
+    }
+    if (nextScope.generation_status === "failed") {
+      const reason =
+        nextScope.generation_error !== undefined && nextScope.generation_error !== null
+          ? nextScope.generation_error
+          : t(locale, "generationFailed");
+      setError(reason);
+    }
+  }
+
   useEffect(() => {
     if (scopeId === "" || startedRef.current === scopeId) {
       return;
@@ -73,6 +89,9 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
         setSending(true);
         const result = await api.advanceOnboardingChat(scopeId, null);
         setMessages(result.messages);
+        if (result.scope !== undefined && result.scope !== null) {
+          applyUpdatedScope(result.scope);
+        }
       } catch (err) {
         setError(errorMessage(err));
       } finally {
@@ -146,6 +165,9 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
     try {
       const result = await api.advanceOnboardingChat(scopeId, text);
       setMessages(result.messages);
+      if (result.scope !== undefined && result.scope !== null) {
+        applyUpdatedScope(result.scope);
+      }
     } catch (err) {
       setError(errorMessage(err));
       setDraft(text);
@@ -216,6 +238,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
             </div>
           </div>
           <Button
+            variant="outline"
             onClick={() => void generate()}
             disabled={isGenerating || sending}
             className="w-full sm:w-auto"
@@ -225,7 +248,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
             ) : (
               <Sparkles aria-hidden="true" />
             )}
-            {t(locale, "generateStudyWorkspace")}
+            {isGenerating ? t(locale, "statusGenerating") : t(locale, "skipAndGenerate")}
           </Button>
         </div>
       </div>
@@ -234,7 +257,9 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3.5 py-4 sm:px-6 sm:py-6">
           <Alert variant="muted" role="note">
             <Info aria-hidden="true" />
-            <AlertDescription>{t(locale, "onboardingIntro")}</AlertDescription>
+            <AlertDescription>
+              {t(locale, "onboardingIntro")} {t(locale, "onboardingAutoHint")}
+            </AlertDescription>
           </Alert>
           {messages.map((message) => (
             <div

@@ -235,8 +235,8 @@ async fn generates_multi_chapter_scope_in_parallel_per_chapter_and_survives_asyn
     assert_eq!(finished.completed_units, 3);
     assert_eq!(
         tracker.calls.load(Ordering::SeqCst),
-        3,
-        "must invoke 1 parallel worker per selected chapter instead of 1 monolithic call"
+        4,
+        "must invoke 1 Opus orchestrator call + 3 parallel chapter workers"
     );
     assert!(
         tracker.peak_in_flight.load(Ordering::SeqCst) >= 2,

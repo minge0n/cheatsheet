@@ -1,4 +1,5 @@
 use crate::agent_runtime::{AgentInvocation, AgentPromptInput, AgentRuntime};
+use crate::db::get_user_settings;
 use crate::exam_scopes::get_exam_scope;
 use crate::scratchpad::{get_or_create_scratchpad, ScratchpadScope};
 use crate::skills::{compose_system_prompt, load_skill, OutputLanguage, PromptLanguageContract};
@@ -313,7 +314,7 @@ pub async fn send_study_chat_message(
     let author_skill = load_skill(skills_dir, "study-note-author")?;
     let ui_skill = load_skill(skills_dir, "open-intelligent-ui")?;
     let system_prompt = compose_system_prompt(
-        "You are an interactive AI exam tutor embedded in the right pane of a split-screen workspace. Answer with crystal-clear explanations and native LaTeX. Use `render_interactive_ui` when an interactive visualization clarifies intuition. If the learner requests reshaping/rewriting the study notes or shows a recurring conceptual gap that warrants adapting the left-pane unit, call `create_study_unit_revision` and update `patch_scratchpad_section`.",
+        "You are an interactive Opus AI exam tutor embedded in the right pane of a split-screen workspace. Answer with crystal-clear explanations and native LaTeX. Use `render_interactive_ui` when an interactive visualization clarifies intuition. Use `inspect_raw_pdf_pages` whenever inspecting original textbook PDF figures, circuits, or tables helps. When reshaping/rewriting a full study unit or synthesizing new practice problems, delegate to `dispatch_note_revision_subagent` or `dispatch_problem_synthesis_subagent` and update `patch_scratchpad_section`.",
         &[author_skill, ui_skill],
         &PromptLanguageContract {
             output_language: OutputLanguage::from_db(&scope.output_language),
@@ -328,6 +329,16 @@ pub async fn send_study_chat_message(
         exam_scope_id, units_digest, conv
     );
 
+    let user_settings = get_user_settings(pool, scope.user_id).await.ok();
+    let main_model = user_settings
+        .as_ref()
+        .map(|s| s.main_model.as_str())
+        .filter(|m| *m != "default")
+        .map(ToOwned::to_owned);
+    let autocompact = user_settings
+        .as_ref()
+        .map(|s| s.context_window_tokens as u32);
+
     let completion = runtime
         .run(AgentInvocation {
             system_prompt,
@@ -337,7 +348,8 @@ pub async fn send_study_chat_message(
             },
             json_schema: None,
             mcp_server_url,
-            model: None,
+            model: main_model,
+            autocompact_tokens: autocompact,
         })
         .await?;
 

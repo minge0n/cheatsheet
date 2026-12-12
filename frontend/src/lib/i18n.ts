@@ -197,6 +197,11 @@ const KO = {
   showingProblemsCount: "전체 문항",
   generatingUnitsProgress: "장별 학습 노트 병렬 생성 중",
   unitsCountSuffix: "단원",
+  mainModelLabel: "메인 오케스트레이터 · 튜터 · 채점 모델",
+  subagentModelLabel: "병렬 서브에이전트 워커 모델 (추출 · 단원 집필)",
+  contextWindowLabel: "컨텍스트 자동 압축 임계값 (토큰, 100k–1M)",
+  skipAndGenerate: "건너뛰고 바로 생성",
+  onboardingAutoHint: "답변을 바탕으로 수준 진단이 완료되면 AI가 자동으로 맞춤 노트 생성을 시작합니다.",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -398,6 +403,11 @@ const EN: Record<TranslationKey, string> = {
   showingProblemsCount: "Total problems",
   generatingUnitsProgress: "Generating study units in parallel",
   unitsCountSuffix: "units",
+  mainModelLabel: "Main Orchestrator · Tutor · Grader Model",
+  subagentModelLabel: "Parallel Subagent Worker Model (Extraction · Unit Authoring)",
+  contextWindowLabel: "Context Auto-Compact Threshold (Tokens, 100k–1M)",
+  skipAndGenerate: "Skip & Generate Now",
+  onboardingAutoHint: "Once your baseline is verified, the AI automatically starts generating your tailored study workspace.",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

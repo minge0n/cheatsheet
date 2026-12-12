@@ -23,13 +23,32 @@ pub struct UserSettings {
     pub pages_per_chunk: i32,
     pub extraction_model: String,
     pub tutor_model: String,
+    #[serde(default = "default_main_model")]
+    pub main_model: String,
+    #[serde(default = "default_subagent_model")]
+    pub subagent_model: String,
+    #[serde(default = "default_context_window_tokens")]
+    pub context_window_tokens: i32,
+}
+
+fn default_main_model() -> String {
+    "opus".to_string()
+}
+
+fn default_subagent_model() -> String {
+    "sonnet".to_string()
+}
+
+fn default_context_window_tokens() -> i32 {
+    800_000
 }
 
 pub async fn get_user_settings(pool: &PgPool, user_id: Uuid) -> anyhow::Result<UserSettings> {
     let row = sqlx::query(
         r#"
         SELECT ui_locale, theme, default_output_language, default_preserve_english_terms,
-               extraction_concurrency, pages_per_chunk, extraction_model, tutor_model
+               extraction_concurrency, pages_per_chunk, extraction_model, tutor_model,
+               main_model, subagent_model, context_window_tokens
         FROM users
         WHERE id = $1
         "#,
@@ -47,6 +66,9 @@ pub async fn get_user_settings(pool: &PgPool, user_id: Uuid) -> anyhow::Result<U
         pages_per_chunk: row.try_get("pages_per_chunk")?,
         extraction_model: row.try_get("extraction_model")?,
         tutor_model: row.try_get("tutor_model")?,
+        main_model: row.try_get("main_model")?,
+        subagent_model: row.try_get("subagent_model")?,
+        context_window_tokens: row.try_get("context_window_tokens")?,
     })
 }
 
@@ -76,8 +98,11 @@ pub async fn update_user_settings(
     }
     let concurrency = settings.extraction_concurrency.clamp(1, 16);
     let pages_per_chunk = settings.pages_per_chunk.clamp(1, 30);
+    let context_tokens = settings.context_window_tokens.clamp(100_000, 1_000_000);
     let extraction_model = validate_model_choice(settings.extraction_model.trim())?;
     let tutor_model = validate_model_choice(settings.tutor_model.trim())?;
+    let main_model = validate_model_choice(settings.main_model.trim())?;
+    let subagent_model = validate_model_choice(settings.subagent_model.trim())?;
 
     sqlx::query(
         r#"
@@ -90,6 +115,9 @@ pub async fn update_user_settings(
             pages_per_chunk = $7,
             extraction_model = $8,
             tutor_model = $9,
+            main_model = $10,
+            subagent_model = $11,
+            context_window_tokens = $12,
             updated_at = NOW()
         WHERE id = $1
         "#,
@@ -103,6 +131,9 @@ pub async fn update_user_settings(
     .bind(pages_per_chunk)
     .bind(extraction_model)
     .bind(tutor_model)
+    .bind(main_model)
+    .bind(subagent_model)
+    .bind(context_tokens)
     .execute(pool)
     .await?;
 

@@ -19,6 +19,9 @@ export type UserSettings = {
   pages_per_chunk: number;
   extraction_model: ModelChoice;
   tutor_model: ModelChoice;
+  main_model?: ModelChoice;
+  subagent_model?: ModelChoice;
+  context_window_tokens?: number;
 };
 
 export type ClaudeSetupStatus = {

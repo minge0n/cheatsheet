@@ -5,7 +5,7 @@ use anyhow::Context;
 use base64::Engine;
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::{PgPool, Row};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -63,7 +63,10 @@ impl PlannedChunk {
                 end_page,
                 pdf_path,
                 work_dir,
-            } => render_single_pdf_chunk(&pdf_path, &work_dir, chunk_index, start_page, end_page).await,
+            } => {
+                render_single_pdf_chunk(&pdf_path, &work_dir, chunk_index, start_page, end_page)
+                    .await
+            }
         }
     }
 }
@@ -154,7 +157,10 @@ fn map_textbook_row(row: &sqlx::postgres::PgRow) -> anyhow::Result<TextbookRecor
     })
 }
 
-pub fn split_markdown_into_chunks(raw: &str, max_chars_per_chunk: usize) -> Vec<TextbookChunkInput> {
+pub fn split_markdown_into_chunks(
+    raw: &str,
+    max_chars_per_chunk: usize,
+) -> Vec<TextbookChunkInput> {
     let limit = max_chars_per_chunk.max(1);
     let mut blocks: Vec<String> = Vec::new();
     let mut current = String::new();
@@ -301,7 +307,9 @@ async fn render_single_pdf_chunk(
         let mut matched_paths: Vec<PathBuf> = Vec::new();
         while let Ok(Some(entry)) = entries.next_entry().await {
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with(&prefix_match) && (name.ends_with(".jpg") || name.ends_with(".jpeg")) {
+            if name.starts_with(&prefix_match)
+                && (name.ends_with(".jpg") || name.ends_with(".jpeg"))
+            {
                 matched_paths.push(entry.path());
             }
         }
@@ -349,8 +357,15 @@ pub async fn register_uploaded_textbook(
     tokio::fs::create_dir_all(&temp_dir).await?;
     let temp_file = temp_dir.join(format!("{}.part", Uuid::new_v4()));
     tokio::fs::write(&temp_file, bytes).await?;
-    register_uploaded_textbook_from_temp_file(pool, storage_dir, user_id, title, filename, &temp_file)
-        .await
+    register_uploaded_textbook_from_temp_file(
+        pool,
+        storage_dir,
+        user_id,
+        title,
+        filename,
+        &temp_file,
+    )
+    .await
 }
 
 pub async fn register_uploaded_textbook_from_temp_file(
@@ -505,7 +520,9 @@ fn normalize_chapter_label(raw: &str) -> String {
         return "__continuation__".to_string();
     }
 
-    for prefix in ["Chapter ", "CHAPTER ", "chapter ", "Section ", "SECTION ", "section "] {
+    for prefix in [
+        "Chapter ", "CHAPTER ", "chapter ", "Section ", "SECTION ", "section ",
+    ] {
         if let Some(rest) = t.strip_prefix(prefix) {
             let candidate = rest.trim();
             if is_dotted_numeric(candidate) {
@@ -515,7 +532,11 @@ fn normalize_chapter_label(raw: &str) -> String {
     }
 
     if let Some(rest) = t.strip_prefix('제') {
-        let stripped = rest.trim().trim_end_matches('장').trim_end_matches('절').trim();
+        let stripped = rest
+            .trim()
+            .trim_end_matches('장')
+            .trim_end_matches('절')
+            .trim();
         if is_dotted_numeric(stripped) {
             return stripped.to_string();
         }
@@ -660,11 +681,8 @@ fn extract_toc_title_map(
 
     for (_, _, _, payload) in ordered_chunks {
         for sec in &payload.sections {
-            let kind = classify_section_kind(
-                sec.section_kind.as_deref(),
-                &sec.chapter_label,
-                &sec.title,
-            );
+            let kind =
+                classify_section_kind(sec.section_kind.as_deref(), &sec.chapter_label, &sec.title);
             if kind != "front_matter" {
                 continue;
             }
@@ -825,11 +843,8 @@ fn consolidate_chunks(
         let mut last_target_idx: Option<usize> = None;
 
         for sec in raw_sections {
-            let kind = classify_section_kind(
-                sec.section_kind.as_deref(),
-                &sec.chapter_label,
-                &sec.title,
-            );
+            let kind =
+                classify_section_kind(sec.section_kind.as_deref(), &sec.chapter_label, &sec.title);
             let norm_label = if kind == "answer_key" {
                 let base = normalize_chapter_label(&sec.chapter_label);
                 if is_dotted_numeric(&base) {
@@ -898,7 +913,9 @@ fn consolidate_chunks(
                     if !existing.content_markdown.is_empty() {
                         existing.content_markdown.push_str("\n\n");
                     }
-                    existing.content_markdown.push_str(sec.content_markdown.trim());
+                    existing
+                        .content_markdown
+                        .push_str(sec.content_markdown.trim());
                 }
                 last_target_idx = Some(idx);
             } else {
@@ -944,7 +961,9 @@ fn consolidate_chunks(
     let existing_top_chapters: HashMap<String, usize> = drafts
         .iter()
         .enumerate()
-        .filter(|(_, d)| d.section_kind == "content" && d.depth == 1 && is_dotted_numeric(&d.chapter_label))
+        .filter(|(_, d)| {
+            d.section_kind == "content" && d.depth == 1 && is_dotted_numeric(&d.chapter_label)
+        })
         .map(|(i, d)| (d.chapter_label.clone(), i))
         .collect();
 
@@ -991,7 +1010,9 @@ fn consolidate_chunks(
     for d in &drafts {
         if d.section_kind == "content" && d.depth >= 2 {
             if let Some(root_ch) = d.chapter_label.split('.').next() {
-                let entry = child_bounds.entry(root_ch.to_string()).or_insert((None, None));
+                let entry = child_bounds
+                    .entry(root_ch.to_string())
+                    .or_insert((None, None));
                 if let Some(sp) = d.start_page {
                     entry.0 = Some(entry.0.map_or(sp, |cur| cur.min(sp)));
                 }
@@ -1598,12 +1619,10 @@ pub async fn inspect_raw_pdf_pages_data(
     end_page: i32,
     include_images: bool,
 ) -> anyhow::Result<(Value, Vec<ImageAttachment>)> {
-    let row = sqlx::query(
-        "SELECT title, source_format, file_path FROM textbooks WHERE id = $1",
-    )
-    .bind(textbook_id)
-    .fetch_one(pool)
-    .await?;
+    let row = sqlx::query("SELECT title, source_format, file_path FROM textbooks WHERE id = $1")
+        .bind(textbook_id)
+        .fetch_one(pool)
+        .await?;
     let title: String = row.try_get("title")?;
     let source_format: String = row.try_get("source_format")?;
     let file_path: String = row.try_get("file_path")?;
@@ -1637,7 +1656,10 @@ pub async fn inspect_raw_pdf_pages_data(
     let info_str = String::from_utf8_lossy(&info_out.stdout);
     let total_pages = info_str
         .lines()
-        .find_map(|l| l.strip_prefix("Pages:").and_then(|r| r.trim().parse::<i32>().ok()))
+        .find_map(|l| {
+            l.strip_prefix("Pages:")
+                .and_then(|r| r.trim().parse::<i32>().ok())
+        })
         .unwrap_or(1)
         .max(1);
 
@@ -1648,7 +1670,8 @@ pub async fn inspect_raw_pdf_pages_data(
     tokio::fs::create_dir_all(&work_dir).await?;
 
     if include_images {
-        let rendered = render_single_pdf_chunk(pdf_path, &work_dir, 9999, clamped_start, clamped_end).await?;
+        let rendered =
+            render_single_pdf_chunk(pdf_path, &work_dir, 9999, clamped_start, clamped_end).await?;
         Ok((
             json!({
                 "textbook_id": textbook_id,
@@ -1871,10 +1894,7 @@ pub async fn dispatch_pdf_slices_subagents(
     let mut drafts = consolidate_chunks(ordered);
     for d in &mut drafts {
         if let (Some(sp), Some(ep)) = (d.start_page, d.end_page) {
-            if let Some((_, _, path)) = slice_ranges
-                .iter()
-                .find(|(s, e, _)| *s <= ep && *e >= sp)
-            {
+            if let Some((_, _, path)) = slice_ranges.iter().find(|(s, e, _)| *s <= ep && *e >= sp) {
                 d.raw_slice_pdf_path = Some(path.clone());
             }
         }
@@ -1930,28 +1950,34 @@ pub async fn patch_textbook_outline_data(
                 .await?;
         }
         if let Some(title) = &patch.title {
-            sqlx::query("UPDATE textbook_sections SET title = $2 WHERE id = $1 AND textbook_id = $3")
-                .bind(patch.section_id)
-                .bind(title.trim())
-                .bind(textbook_id)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "UPDATE textbook_sections SET title = $2 WHERE id = $1 AND textbook_id = $3",
+            )
+            .bind(patch.section_id)
+            .bind(title.trim())
+            .bind(textbook_id)
+            .execute(pool)
+            .await?;
         }
         if let Some(depth) = patch.depth {
-            sqlx::query("UPDATE textbook_sections SET depth = $2 WHERE id = $1 AND textbook_id = $3")
-                .bind(patch.section_id)
-                .bind(depth.clamp(1, 3))
-                .bind(textbook_id)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "UPDATE textbook_sections SET depth = $2 WHERE id = $1 AND textbook_id = $3",
+            )
+            .bind(patch.section_id)
+            .bind(depth.clamp(1, 3))
+            .bind(textbook_id)
+            .execute(pool)
+            .await?;
         }
         if let Some(kind) = &patch.section_kind {
-            sqlx::query("UPDATE textbook_sections SET section_kind = $2 WHERE id = $1 AND textbook_id = $3")
-                .bind(patch.section_id)
-                .bind(kind.trim())
-                .bind(textbook_id)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "UPDATE textbook_sections SET section_kind = $2 WHERE id = $1 AND textbook_id = $3",
+            )
+            .bind(patch.section_id)
+            .bind(kind.trim())
+            .bind(textbook_id)
+            .execute(pool)
+            .await?;
         }
         if patch.parent_section_id.is_some() {
             sqlx::query("UPDATE textbook_sections SET parent_section_id = $2 WHERE id = $1 AND textbook_id = $3")

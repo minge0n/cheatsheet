@@ -98,7 +98,9 @@ describe("Problem Bank and Study Workspace pagination", () => {
             title: "1장 역학",
             active_revision_number: 1,
             content_markdown: "# 1장 역학 개념",
-            revisions: [{ revision_number: 1, change_summary: "초기", content_markdown: "# 1장 역학 개념" }],
+            revisions: [
+              { revision_number: 1, change_summary: "초기", content_markdown: "# 1장 역학 개념" },
+            ],
           },
         ]}
         problems={twentyProblems}

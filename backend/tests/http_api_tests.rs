@@ -6,9 +6,9 @@ use cheatsheet_backend::agent_runtime::{
 };
 use cheatsheet_backend::claude_auth::ClaudeAuthManager;
 use cheatsheet_backend::db::{ensure_default_user, init_db};
-use cheatsheet_backend::server::{build_router, AppState};
+use cheatsheet_backend::server::{AppState, build_router};
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -33,8 +33,9 @@ impl AgentRuntime for DummyRuntime {
 
 #[tokio::test]
 async fn serves_user_preferences_scratchpads_and_mcp_endpoints_over_http() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string()
+    });
     let pool = init_db(&db_url).await.unwrap();
     let default_user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();
@@ -107,8 +108,9 @@ async fn serves_user_preferences_scratchpads_and_mcp_endpoints_over_http() {
 
 #[tokio::test]
 async fn accepts_large_textbook_uploads_over_previous_80mb_cap() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string()
+    });
     let pool = init_db(&db_url).await.unwrap();
     let default_user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();
@@ -169,18 +171,21 @@ async fn accepts_large_textbook_uploads_over_previous_80mb_cap() {
 
 #[tokio::test]
 async fn paginates_and_filters_problem_bank_over_http() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string()
+    });
     let pool = init_db(&db_url).await.unwrap();
     let default_user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();
     let claude_dir = temp.path().join("claude-auth");
 
-    sqlx::query("DELETE FROM problems WHERE user_id = $1 AND prompt_markdown LIKE 'PAGINATION_TEST_%'")
-        .bind(default_user.id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "DELETE FROM problems WHERE user_id = $1 AND prompt_markdown LIKE 'PAGINATION_TEST_%'",
+    )
+    .bind(default_user.id)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     for idx in 1..=12 {
         let diff = if idx % 2 == 0 { "hard" } else { "easy" };
@@ -221,7 +226,9 @@ async fn paginates_and_filters_problem_bank_over_http() {
     let res = app
         .oneshot(
             Request::builder()
-                .uri("/api/problem-bank?page=2&page_size=4&difficulty=hard&q=PAGINATION_TEST_TORQUE")
+                .uri(
+                    "/api/problem-bank?page=2&page_size=4&difficulty=hard&q=PAGINATION_TEST_TORQUE",
+                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -239,9 +246,11 @@ async fn paginates_and_filters_problem_bank_over_http() {
     let items = body["items"].as_array().expect("paginated items array");
     assert_eq!(items.len(), 2);
 
-    sqlx::query("DELETE FROM problems WHERE user_id = $1 AND prompt_markdown LIKE 'PAGINATION_TEST_%'")
-        .bind(default_user.id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "DELETE FROM problems WHERE user_id = $1 AND prompt_markdown LIKE 'PAGINATION_TEST_%'",
+    )
+    .bind(default_user.id)
+    .execute(&pool)
+    .await
+    .unwrap();
 }

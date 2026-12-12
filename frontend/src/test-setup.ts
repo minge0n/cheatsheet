@@ -2,17 +2,11 @@ import "@testing-library/jest-dom/vitest";
 
 if (typeof globalThis.ResizeObserver === "undefined") {
   class ResizeObserverShim implements ResizeObserver {
-    observe(): void {
-      return undefined;
-    }
+    observe(): void {}
 
-    unobserve(): void {
-      return undefined;
-    }
+    unobserve(): void {}
 
-    disconnect(): void {
-      return undefined;
-    }
+    disconnect(): void {}
   }
   globalThis.ResizeObserver = ResizeObserverShim;
 }

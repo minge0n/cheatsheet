@@ -82,12 +82,7 @@ function parseModelChoice(v: unknown): ModelChoice {
 }
 
 function parseSectionKind(v: unknown): SectionKind {
-  if (
-    v === "front_matter" ||
-    v === "part" ||
-    v === "appendix" ||
-    v === "answer_key"
-  ) {
+  if (v === "front_matter" || v === "part" || v === "appendix" || v === "answer_key") {
     return v;
   }
 
@@ -100,19 +95,18 @@ function decodeUserSettings(raw: unknown): UserSettings {
   }
 
   return {
-    ui_locale: parseLocale(raw["ui_locale"]),
-    theme: parseTheme(raw["theme"]),
-    default_output_language: parseLocale(raw["default_output_language"]),
-    default_preserve_english_terms: bool(raw["default_preserve_english_terms"], true),
-    extraction_concurrency: num(raw["extraction_concurrency"], 6),
-    pages_per_chunk: num(raw["pages_per_chunk"], 8),
-    extraction_model: parseModelChoice(raw["extraction_model"]),
-    tutor_model: parseModelChoice(raw["tutor_model"]),
-    main_model:
-      raw["main_model"] === undefined ? "opus" : parseModelChoice(raw["main_model"]),
+    ui_locale: parseLocale(raw.ui_locale),
+    theme: parseTheme(raw.theme),
+    default_output_language: parseLocale(raw.default_output_language),
+    default_preserve_english_terms: bool(raw.default_preserve_english_terms, true),
+    extraction_concurrency: num(raw.extraction_concurrency, 6),
+    pages_per_chunk: num(raw.pages_per_chunk, 8),
+    extraction_model: parseModelChoice(raw.extraction_model),
+    tutor_model: parseModelChoice(raw.tutor_model),
+    main_model: raw.main_model === undefined ? "opus" : parseModelChoice(raw.main_model),
     subagent_model:
-      raw["subagent_model"] === undefined ? "sonnet" : parseModelChoice(raw["subagent_model"]),
-    context_window_tokens: num(raw["context_window_tokens"], 800000),
+      raw.subagent_model === undefined ? "sonnet" : parseModelChoice(raw.subagent_model),
+    context_window_tokens: num(raw.context_window_tokens, 800000),
   };
 }
 
@@ -122,11 +116,11 @@ function decodeUserProfile(raw: unknown): UserProfile {
   }
 
   return {
-    id: str(raw["id"]),
-    handle: str(raw["handle"]),
-    display_name: str(raw["display_name"]),
-    ui_locale: parseLocale(raw["ui_locale"]),
-    theme: parseTheme(raw["theme"]),
+    id: str(raw.id),
+    handle: str(raw.handle),
+    display_name: str(raw.display_name),
+    ui_locale: parseLocale(raw.ui_locale),
+    theme: parseTheme(raw.theme),
   };
 }
 
@@ -136,17 +130,17 @@ function decodeClaudeStatus(raw: unknown): ClaudeSetupStatus {
   }
 
   return {
-    cli_installed: bool(raw["cli_installed"]),
-    cli_version: nullableStr(raw["cli_version"]),
-    authenticated: bool(raw["authenticated"]),
-    auth_method: nullableStr(raw["auth_method"]),
-    email: nullableStr(raw["email"]),
-    subscription_type: nullableStr(raw["subscription_type"]),
-    api_key_configured: bool(raw["api_key_configured"]),
-    setup_guidance: nullableStr(raw["setup_guidance"]),
-    claude_config_dir: nullableStr(raw["claude_config_dir"]),
-    awaiting_oauth_code: bool(raw["awaiting_oauth_code"]),
-    pending_auth_url: nullableStr(raw["pending_auth_url"]),
+    cli_installed: bool(raw.cli_installed),
+    cli_version: nullableStr(raw.cli_version),
+    authenticated: bool(raw.authenticated),
+    auth_method: nullableStr(raw.auth_method),
+    email: nullableStr(raw.email),
+    subscription_type: nullableStr(raw.subscription_type),
+    api_key_configured: bool(raw.api_key_configured),
+    setup_guidance: nullableStr(raw.setup_guidance),
+    claude_config_dir: nullableStr(raw.claude_config_dir),
+    awaiting_oauth_code: bool(raw.awaiting_oauth_code),
+    pending_auth_url: nullableStr(raw.pending_auth_url),
   };
 }
 
@@ -156,12 +150,12 @@ function decodeScratchpad(raw: unknown): ScratchpadDocument {
   }
 
   return {
-    id: str(raw["id"]),
-    user_id: str(raw["user_id"]),
-    scope_type: raw["scope_type"] === "exam_scope" ? "exam_scope" : "user",
-    exam_scope_id: nullableStr(raw["exam_scope_id"]),
-    content_markdown: str(raw["content_markdown"]),
-    version: num(raw["version"], 1),
+    id: str(raw.id),
+    user_id: str(raw.user_id),
+    scope_type: raw.scope_type === "exam_scope" ? "exam_scope" : "user",
+    exam_scope_id: nullableStr(raw.exam_scope_id),
+    content_markdown: str(raw.content_markdown),
+    version: num(raw.version, 1),
   };
 }
 
@@ -169,22 +163,21 @@ function decodeTextbook(raw: unknown): TextbookRecord {
   if (!isObj(raw)) {
     throw new Error("Invalid TextbookRecord");
   }
-  const st = raw["extraction_status"];
-  const status =
-    st === "processing" || st === "completed" || st === "failed" ? st : "pending";
+  const st = raw.extraction_status;
+  const status = st === "processing" || st === "completed" || st === "failed" ? st : "pending";
 
   return {
-    id: str(raw["id"]),
-    user_id: str(raw["user_id"]),
-    title: str(raw["title"]),
-    source_filename: str(raw["source_filename"]),
-    source_format: str(raw["source_format"]),
-    file_path: str(raw["file_path"]),
-    extracted_markdown_path: nullableStr(raw["extracted_markdown_path"]),
+    id: str(raw.id),
+    user_id: str(raw.user_id),
+    title: str(raw.title),
+    source_filename: str(raw.source_filename),
+    source_format: str(raw.source_format),
+    file_path: str(raw.file_path),
+    extracted_markdown_path: nullableStr(raw.extracted_markdown_path),
     extraction_status: status,
-    total_chunks: num(raw["total_chunks"]),
-    completed_chunks: num(raw["completed_chunks"]),
-    error_message: nullableStr(raw["error_message"]),
+    total_chunks: num(raw.total_chunks),
+    completed_chunks: num(raw.completed_chunks),
+    error_message: nullableStr(raw.error_message),
   };
 }
 
@@ -192,25 +185,23 @@ function decodeExamScope(raw: unknown): ExamScopeRecord {
   if (!isObj(raw)) {
     throw new Error("Invalid ExamScopeRecord");
   }
-  const gs = raw["generation_status"];
+  const gs = raw.generation_status;
   const generation_status =
-    gs === "onboarding" || gs === "generating" || gs === "ready" || gs === "failed"
-      ? gs
-      : "draft";
+    gs === "onboarding" || gs === "generating" || gs === "ready" || gs === "failed" ? gs : "draft";
 
   return {
-    id: str(raw["id"]),
-    user_id: str(raw["user_id"]),
-    title: str(raw["title"]),
-    description: str(raw["description"]),
-    output_language: parseLocale(raw["output_language"]),
-    preserve_english_terms: bool(raw["preserve_english_terms"], true),
-    onboarding_completed: bool(raw["onboarding_completed"]),
+    id: str(raw.id),
+    user_id: str(raw.user_id),
+    title: str(raw.title),
+    description: str(raw.description),
+    output_language: parseLocale(raw.output_language),
+    preserve_english_terms: bool(raw.preserve_english_terms, true),
+    onboarding_completed: bool(raw.onboarding_completed),
     generation_status,
-    onboarding_session_id: nullableStr(raw["onboarding_session_id"]),
-    total_units: num(raw["total_units"], 0),
-    completed_units: num(raw["completed_units"], 0),
-    generation_error: nullableStr(raw["generation_error"]),
+    onboarding_session_id: nullableStr(raw.onboarding_session_id),
+    total_units: num(raw.total_units, 0),
+    completed_units: num(raw.completed_units, 0),
+    generation_error: nullableStr(raw.generation_error),
   };
 }
 
@@ -218,20 +209,20 @@ function decodeStudyUnit(raw: unknown): StudyUnitView {
   if (!isObj(raw)) {
     throw new Error("Invalid StudyUnitView");
   }
-  const rawRevs = Array.isArray(raw["revisions"]) ? raw["revisions"] : [];
+  const rawRevs = Array.isArray(raw.revisions) ? raw.revisions : [];
   const revisions = rawRevs.filter(isObj).map((r) => ({
-    revision_number: num(r["revision_number"], 1),
-    change_summary: str(r["change_summary"]),
-    content_markdown: str(r["content_markdown"]),
+    revision_number: num(r.revision_number, 1),
+    change_summary: str(r.change_summary),
+    content_markdown: str(r.content_markdown),
   }));
 
   return {
-    id: str(raw["id"]),
-    exam_scope_id: str(raw["exam_scope_id"]),
-    unit_index: num(raw["unit_index"]),
-    title: str(raw["title"]),
-    active_revision_number: num(raw["active_revision_number"], 1),
-    content_markdown: str(raw["content_markdown"]),
+    id: str(raw.id),
+    exam_scope_id: str(raw.exam_scope_id),
+    unit_index: num(raw.unit_index),
+    title: str(raw.title),
+    active_revision_number: num(raw.active_revision_number, 1),
+    content_markdown: str(raw.content_markdown),
     revisions,
   };
 }
@@ -240,34 +231,32 @@ export function decodeAttempt(raw: unknown): ProblemAttemptView {
   if (!isObj(raw)) {
     throw new Error("Invalid ProblemAttemptView");
   }
-  const rawImgs = Array.isArray(raw["images"]) ? raw["images"] : [];
+  const rawImgs = Array.isArray(raw.images) ? raw.images : [];
   const images = rawImgs.filter(isObj).map((img) => ({
-    id: str(img["id"]),
-    display_order: num(img["display_order"]),
-    url_path: str(img["url_path"]),
-    mime_type: str(img["mime_type"], "image/png"),
+    id: str(img.id),
+    display_order: num(img.display_order),
+    url_path: str(img.url_path),
+    mime_type: str(img.mime_type, "image/png"),
   }));
-  const rawWeak = Array.isArray(raw["weak_concepts"]) ? raw["weak_concepts"] : [];
-  const verdictRaw = raw["verdict"];
+  const rawWeak = Array.isArray(raw.weak_concepts) ? raw.weak_concepts : [];
+  const verdictRaw = raw.verdict;
   const verdict =
-    verdictRaw === "correct" ||
-    verdictRaw === "partially_correct" ||
-    verdictRaw === "incorrect"
+    verdictRaw === "correct" || verdictRaw === "partially_correct" || verdictRaw === "incorrect"
       ? verdictRaw
       : "pending";
 
   return {
-    id: str(raw["id"]),
-    problem_id: str(raw["problem_id"]),
-    submitted_answer_markdown: str(raw["submitted_answer_markdown"]),
-    transcribed_solution_markdown: str(raw["transcribed_solution_markdown"]),
-    score: num(raw["score"]),
-    max_score: num(raw["max_score"], 100),
+    id: str(raw.id),
+    problem_id: str(raw.problem_id),
+    submitted_answer_markdown: str(raw.submitted_answer_markdown),
+    transcribed_solution_markdown: str(raw.transcribed_solution_markdown),
+    score: num(raw.score),
+    max_score: num(raw.max_score, 100),
     verdict,
-    feedback_markdown: str(raw["feedback_markdown"]),
+    feedback_markdown: str(raw.feedback_markdown),
     weak_concepts: rawWeak.filter((x): x is string => typeof x === "string"),
-    chat_session_id: str(raw["chat_session_id"]),
-    feedback_message_id: str(raw["feedback_message_id"]),
+    chat_session_id: str(raw.chat_session_id),
+    feedback_message_id: str(raw.feedback_message_id),
     images,
   };
 }
@@ -276,35 +265,33 @@ function decodeProblemWithAttempts(raw: unknown): ProblemWithAttempts {
   if (!isObj(raw)) {
     throw new Error("Invalid ProblemWithAttempts");
   }
-  const rawChoices = Array.isArray(raw["choices"]) ? raw["choices"] : [];
-  const rawTags = Array.isArray(raw["concept_tags"]) ? raw["concept_tags"] : [];
-  const rawAttempts = Array.isArray(raw["attempts"]) ? raw["attempts"] : [];
-  const pt = raw["problem_type"];
+  const rawChoices = Array.isArray(raw.choices) ? raw.choices : [];
+  const rawTags = Array.isArray(raw.concept_tags) ? raw.concept_tags : [];
+  const rawAttempts = Array.isArray(raw.attempts) ? raw.attempts : [];
+  const pt = raw.problem_type;
   const problem_type =
-    pt === "multiple_choice" || pt === "short_answer" || pt === "derivation"
-      ? pt
-      : "descriptive";
-  const diff = raw["difficulty"];
+    pt === "multiple_choice" || pt === "short_answer" || pt === "derivation" ? pt : "descriptive";
+  const diff = raw.difficulty;
   const difficulty = diff === "easy" || diff === "hard" ? diff : "medium";
 
   return {
-    id: str(raw["id"]),
-    origin: raw["origin"] === "ai_generated" ? "ai_generated" : "textbook_extracted",
-    textbook_id: nullableStr(raw["textbook_id"]),
-    exam_scope_id: nullableStr(raw["exam_scope_id"]),
-    study_unit_id: nullableStr(raw["study_unit_id"]),
-    parent_problem_id: nullableStr(raw["parent_problem_id"]),
-    display_order: num(raw["display_order"]),
+    id: str(raw.id),
+    origin: raw.origin === "ai_generated" ? "ai_generated" : "textbook_extracted",
+    textbook_id: nullableStr(raw.textbook_id),
+    exam_scope_id: nullableStr(raw.exam_scope_id),
+    study_unit_id: nullableStr(raw.study_unit_id),
+    parent_problem_id: nullableStr(raw.parent_problem_id),
+    display_order: num(raw.display_order),
     problem_type,
     difficulty,
-    prompt_markdown: str(raw["prompt_markdown"]),
+    prompt_markdown: str(raw.prompt_markdown),
     choices: rawChoices.filter((c): c is string => typeof c === "string"),
-    reference_solution_markdown: str(raw["reference_solution_markdown"]),
-    grading_rubric_markdown: str(raw["grading_rubric_markdown"]),
+    reference_solution_markdown: str(raw.reference_solution_markdown),
+    grading_rubric_markdown: str(raw.grading_rubric_markdown),
     concept_tags: rawTags.filter((c): c is string => typeof c === "string"),
-    is_recommended: bool(raw["is_recommended"]),
-    recommendation_reason: nullableStr(raw["recommendation_reason"]),
-    in_problem_bank: bool(raw["in_problem_bank"]),
+    is_recommended: bool(raw.is_recommended),
+    recommendation_reason: nullableStr(raw.recommendation_reason),
+    in_problem_bank: bool(raw.in_problem_bank),
     attempts: rawAttempts.map(decodeAttempt),
   };
 }
@@ -315,10 +302,10 @@ function decodeChatSession(raw: unknown): ChatSessionRecord {
   }
 
   return {
-    id: str(raw["id"]),
-    exam_scope_id: str(raw["exam_scope_id"]),
-    session_kind: raw["session_kind"] === "onboarding" ? "onboarding" : "study",
-    title: str(raw["title"]),
+    id: str(raw.id),
+    exam_scope_id: str(raw.exam_scope_id),
+    session_kind: raw.session_kind === "onboarding" ? "onboarding" : "study",
+    title: str(raw.title),
   };
 }
 
@@ -326,26 +313,26 @@ function decodeChatMessage(raw: unknown): ChatMessageRecord {
   if (!isObj(raw)) {
     throw new Error("Invalid ChatMessageRecord");
   }
-  const roleRaw = raw["role"];
+  const roleRaw = raw.role;
   const role = roleRaw === "user" || roleRaw === "system" ? roleRaw : "assistant";
-  const selRaw = raw["selection_context_json"];
+  const selRaw = raw.selection_context_json;
   const sel: SelectionContext | null = isObj(selRaw)
     ? {
-        quoted_markdown: str(selRaw["quoted_markdown"]),
-        study_unit_id: nullableStr(selRaw["study_unit_id"]),
-        problem_id: nullableStr(selRaw["problem_id"]),
+        quoted_markdown: str(selRaw.quoted_markdown),
+        study_unit_id: nullableStr(selRaw.study_unit_id),
+        problem_id: nullableStr(selRaw.problem_id),
       }
     : null;
-  const uiRaw = raw["interactive_ui_json"];
+  const uiRaw = raw.interactive_ui_json;
 
   return {
-    id: str(raw["id"]),
-    chat_session_id: str(raw["chat_session_id"]),
+    id: str(raw.id),
+    chat_session_id: str(raw.chat_session_id),
     role,
-    content_markdown: str(raw["content_markdown"]),
+    content_markdown: str(raw.content_markdown),
     selection_context_json: sel,
     interactive_ui_json: Array.isArray(uiRaw) ? uiRaw : null,
-    related_problem_id: nullableStr(raw["related_problem_id"]),
+    related_problem_id: nullableStr(raw.related_problem_id),
   };
 }
 
@@ -363,10 +350,10 @@ export const api = {
         }
 
         return {
-          started: bool(raw["started"]),
-          auth_url: nullableStr(raw["auth_url"]),
-          awaiting_code: bool(raw["awaiting_code"]),
-          message: str(raw["message"]),
+          started: bool(raw.started),
+          auth_url: nullableStr(raw.auth_url),
+          awaiting_code: bool(raw.awaiting_code),
+          message: str(raw.message),
         };
       }
     );
@@ -383,11 +370,7 @@ export const api = {
     );
   },
   logoutClaude(): Promise<ClaudeSetupStatus> {
-    return requestJson(
-      "/api/system/claude/logout",
-      { method: "POST" },
-      decodeClaudeStatus
-    );
+    return requestJson("/api/system/claude/logout", { method: "POST" }, decodeClaudeStatus);
   },
   setClaudeApiKey(apiKey: string): Promise<ClaudeSetupStatus> {
     return requestJson(
@@ -449,11 +432,7 @@ export const api = {
     );
   },
   getExamScratchpad(scopeId: string): Promise<ScratchpadDocument> {
-    return requestJson(
-      `/api/scratchpads/exam-scopes/${scopeId}`,
-      undefined,
-      decodeScratchpad
-    );
+    return requestJson(`/api/scratchpads/exam-scopes/${scopeId}`, undefined, decodeScratchpad);
   },
   updateExamScratchpad(
     scopeId: string,
@@ -483,35 +462,31 @@ export const api = {
     form.append("title", title);
     form.append("file", file);
 
-    return requestJson(
-      "/api/textbooks",
-      { method: "POST", body: form },
-      decodeTextbook
-    );
+    return requestJson("/api/textbooks", { method: "POST", body: form }, decodeTextbook);
   },
   getTextbookDetail(id: string): Promise<TextbookDetail> {
     return requestJson(`/api/textbooks/${id}`, undefined, (raw) => {
       if (!isObj(raw)) {
         throw new Error("Invalid textbook detail");
       }
-      const rawSecs = Array.isArray(raw["sections"]) ? raw["sections"] : [];
+      const rawSecs = Array.isArray(raw.sections) ? raw.sections : [];
 
       return {
-        textbook: decodeTextbook(raw["textbook"]),
+        textbook: decodeTextbook(raw.textbook),
         sections: rawSecs.filter(isObj).map((s) => ({
-          id: str(s["id"]),
-          textbook_id: str(s["textbook_id"]),
-          parent_section_id: nullableStr(s["parent_section_id"]),
-          section_index: num(s["section_index"]),
-          depth: num(s["depth"], 1),
-          section_kind: parseSectionKind(s["section_kind"]),
-          chapter_label: str(s["chapter_label"]),
-          title: str(s["title"]),
-          start_page: nullableNum(s["start_page"]),
-          end_page: nullableNum(s["end_page"]),
-          content_markdown: str(s["content_markdown"]),
+          id: str(s.id),
+          textbook_id: str(s.textbook_id),
+          parent_section_id: nullableStr(s.parent_section_id),
+          section_index: num(s.section_index),
+          depth: num(s.depth, 1),
+          section_kind: parseSectionKind(s.section_kind),
+          chapter_label: str(s.chapter_label),
+          title: str(s.title),
+          start_page: nullableNum(s.start_page),
+          end_page: nullableNum(s.end_page),
+          content_markdown: str(s.content_markdown),
         })),
-        extracted_markdown: nullableStr(raw["extracted_markdown"]),
+        extracted_markdown: nullableStr(raw.extracted_markdown),
       };
     });
   },
@@ -525,18 +500,10 @@ export const api = {
     );
   },
   reconsolidateTextbook(id: string): Promise<void> {
-    return requestJson(
-      `/api/textbooks/${id}/reconsolidate`,
-      { method: "POST" },
-      () => undefined
-    );
+    return requestJson(`/api/textbooks/${id}/reconsolidate`, { method: "POST" }, () => undefined);
   },
   deleteTextbook(id: string): Promise<void> {
-    return requestJson(
-      `/api/textbooks/${id}`,
-      { method: "DELETE" },
-      () => undefined
-    );
+    return requestJson(`/api/textbooks/${id}`, { method: "DELETE" }, () => undefined);
   },
   listExamScopes(): Promise<Array<ExamScopeRecord>> {
     return requestJson("/api/exam-scopes", undefined, (raw) =>
@@ -582,11 +549,11 @@ export const api = {
         if (!isObj(raw)) {
           throw new Error("Invalid onboarding chat response");
         }
-        const msgs = Array.isArray(raw["messages"]) ? raw["messages"] : [];
-        const rawScope = raw["scope"];
+        const msgs = Array.isArray(raw.messages) ? raw.messages : [];
+        const rawScope = raw.scope;
 
         return {
-          reply: str(raw["reply"]),
+          reply: str(raw.reply),
           messages: msgs.map(decodeChatMessage),
           scope: isObj(rawScope) ? decodeExamScope(rawScope) : null,
         };
@@ -594,11 +561,7 @@ export const api = {
     );
   },
   generateScopeMaterials(scopeId: string): Promise<ExamScopeRecord> {
-    return requestJson(
-      `/api/exam-scopes/${scopeId}/generate`,
-      { method: "POST" },
-      decodeExamScope
-    );
+    return requestJson(`/api/exam-scopes/${scopeId}/generate`, { method: "POST" }, decodeExamScope);
   },
   listStudyUnits(scopeId: string): Promise<Array<StudyUnitView>> {
     return requestJson(`/api/exam-scopes/${scopeId}/units`, undefined, (raw) =>
@@ -624,8 +587,7 @@ export const api = {
   listProblemBank(params?: ProblemBankListParams): Promise<PaginatedProblems> {
     const search = new URLSearchParams();
     const page = params !== undefined && params.page !== undefined ? params.page : 1;
-    const pageSize =
-      params !== undefined && params.pageSize !== undefined ? params.pageSize : 15;
+    const pageSize = params !== undefined && params.pageSize !== undefined ? params.pageSize : 15;
     search.set("page", String(page));
     search.set("page_size", String(pageSize));
     if (params !== undefined) {
@@ -646,11 +608,7 @@ export const api = {
       ) {
         search.set("textbook_id", params.textbookId);
       }
-      if (
-        params.origin !== undefined &&
-        params.origin !== "all" &&
-        params.origin.length > 0
-      ) {
+      if (params.origin !== undefined && params.origin !== "all" && params.origin.length > 0) {
         search.set("origin", params.origin);
       }
     }
@@ -671,14 +629,14 @@ export const api = {
       if (!isObj(raw)) {
         throw new Error("Invalid paginated problem bank response");
       }
-      const rawItems = Array.isArray(raw["items"]) ? raw["items"] : [];
+      const rawItems = Array.isArray(raw.items) ? raw.items : [];
 
       return {
         items: rawItems.map(decodeProblemWithAttempts),
-        total: num(raw["total"], rawItems.length),
-        page: num(raw["page"], page),
-        page_size: num(raw["page_size"], pageSize),
-        total_pages: Math.max(1, num(raw["total_pages"], 1)),
+        total: num(raw.total, rawItems.length),
+        page: num(raw.page, page),
+        page_size: num(raw.page_size, pageSize),
+        total_pages: Math.max(1, num(raw.total_pages, 1)),
       };
     });
   },
@@ -720,9 +678,7 @@ export const api = {
       (raw) =>
         Array.isArray(raw)
           ? raw.map((item) =>
-              decodeProblemWithAttempts(
-                isObj(item) ? { ...item, attempts: [] } : item
-              )
+              decodeProblemWithAttempts(isObj(item) ? { ...item, attempts: [] } : item)
             )
           : []
     );
@@ -748,17 +704,15 @@ export const api = {
         }
 
         return {
-          attached_problem_id: str(raw["attached_problem_id"]),
-          study_unit_id: str(raw["study_unit_id"]),
+          attached_problem_id: str(raw.attached_problem_id),
+          study_unit_id: str(raw.study_unit_id),
         };
       }
     );
   },
   listChatSessions(scopeId: string): Promise<Array<ChatSessionRecord>> {
-    return requestJson(
-      `/api/exam-scopes/${scopeId}/chat-sessions`,
-      undefined,
-      (raw) => (Array.isArray(raw) ? raw.map(decodeChatSession) : [])
+    return requestJson(`/api/exam-scopes/${scopeId}/chat-sessions`, undefined, (raw) =>
+      Array.isArray(raw) ? raw.map(decodeChatSession) : []
     );
   },
   createChatSession(scopeId: string, title: string): Promise<ChatSessionRecord> {
@@ -773,10 +727,8 @@ export const api = {
     );
   },
   listChatMessages(sessionId: string): Promise<Array<ChatMessageRecord>> {
-    return requestJson(
-      `/api/chat-sessions/${sessionId}/messages`,
-      undefined,
-      (raw) => (Array.isArray(raw) ? raw.map(decodeChatMessage) : [])
+    return requestJson(`/api/chat-sessions/${sessionId}/messages`, undefined, (raw) =>
+      Array.isArray(raw) ? raw.map(decodeChatMessage) : []
     );
   },
   sendChatMessage(

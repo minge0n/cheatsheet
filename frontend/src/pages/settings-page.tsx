@@ -10,7 +10,7 @@ import {
   Save,
   SlidersHorizontal,
 } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
+import { type FormEvent, type ReactElement, useEffect, useId, useState } from "react";
 import {
   ClaudeOauthCodeForm,
   isAwaitingClaudeOauthCode,
@@ -22,12 +22,18 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 import { Separator } from "../components/ui/separator";
 import { Switch } from "../components/ui/switch";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
-import { t, type TranslationKey } from "../lib/i18n";
+import { type TranslationKey, t } from "../lib/i18n";
 import type {
   ClaudeSetupStatus,
   ModelChoice,
@@ -212,7 +218,9 @@ export function SettingsPage({
   const isAuthenticated = claudeStatus !== null && claudeStatus.authenticated;
   const awaitingCode = isAwaitingClaudeOauthCode(claudeStatus, authUrl);
   const configDir =
-    claudeStatus === null || claudeStatus.claude_config_dir === undefined ? null : claudeStatus.claude_config_dir;
+    claudeStatus === null || claudeStatus.claude_config_dir === undefined
+      ? null
+      : claudeStatus.claude_config_dir;
   const formDisabled = loading || saving;
 
   return (
@@ -239,7 +247,9 @@ export function SettingsPage({
             {claudeStatus !== null ? (
               <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm sm:p-3.5">
                 <StatusField label={t(locale, "claudeVersionLabel")}>
-                  {claudeStatus.cli_version !== null ? claudeStatus.cli_version : t(locale, "claudeCliMissing")}
+                  {claudeStatus.cli_version !== null
+                    ? claudeStatus.cli_version
+                    : t(locale, "claudeCliMissing")}
                 </StatusField>
                 <StatusField label={t(locale, "claudeAuthMethodLabel")}>
                   {claudeStatus.auth_method !== null ? claudeStatus.auth_method : "—"}
@@ -260,17 +270,39 @@ export function SettingsPage({
 
             <div className="flex flex-wrap items-center gap-2">
               {isAuthenticated ? (
-                <Button type="button" variant="outline" size="sm" onClick={onLogoutClaude} disabled={claudeBusy}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onLogoutClaude}
+                  disabled={claudeBusy}
+                >
                   <LogOut aria-hidden="true" />
                   {t(locale, "logoutClaude")}
                 </Button>
               ) : (
-                <Button type="button" variant="outline" size="sm" onClick={onLoginClick} disabled={claudeBusy}>
-                  {claudeBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <LogIn aria-hidden="true" />}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onLoginClick}
+                  disabled={claudeBusy}
+                >
+                  {claudeBusy ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <LogIn aria-hidden="true" />
+                  )}
                   {t(locale, "loginWithClaude")}
                 </Button>
               )}
-              <Button type="button" variant="ghost" size="sm" onClick={onRecheckClaude} disabled={claudeBusy}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onRecheckClaude}
+                disabled={claudeBusy}
+              >
                 <RefreshCw aria-hidden="true" />
                 {t(locale, "recheckConnection")}
               </Button>
@@ -409,7 +441,9 @@ export function SettingsPage({
               </div>
 
               <div className="flex flex-col gap-2 sm:col-span-2">
-                <Label htmlFor={`${formId}-subagent-model`}>{t(locale, "subagentModelLabel")}</Label>
+                <Label htmlFor={`${formId}-subagent-model`}>
+                  {t(locale, "subagentModelLabel")}
+                </Label>
                 <Select
                   value={
                     form.subagent_model === undefined ? form.extraction_model : form.subagent_model
@@ -452,7 +486,9 @@ export function SettingsPage({
                 <Select
                   value={form.ui_locale}
                   disabled={formDisabled}
-                  onValueChange={(value) => setForm((prev) => ({ ...prev, ui_locale: parseLocaleChoice(value) }))}
+                  onValueChange={(value) =>
+                    setForm((prev) => ({ ...prev, ui_locale: parseLocaleChoice(value) }))
+                  }
                 >
                   <SelectTrigger id={`${formId}-uilocale`}>
                     <SelectValue />
@@ -469,7 +505,9 @@ export function SettingsPage({
                 <Select
                   value={form.theme}
                   disabled={formDisabled}
-                  onValueChange={(value) => setForm((prev) => ({ ...prev, theme: parseThemeChoice(value) }))}
+                  onValueChange={(value) =>
+                    setForm((prev) => ({ ...prev, theme: parseThemeChoice(value) }))
+                  }
                 >
                   <SelectTrigger id={`${formId}-theme`}>
                     <SelectValue />
@@ -490,7 +528,10 @@ export function SettingsPage({
                   value={form.default_output_language}
                   disabled={formDisabled}
                   onValueChange={(value) =>
-                    setForm((prev) => ({ ...prev, default_output_language: parseLocaleChoice(value) }))
+                    setForm((prev) => ({
+                      ...prev,
+                      default_output_language: parseLocaleChoice(value),
+                    }))
                   }
                 >
                   <SelectTrigger id={`${formId}-outlang`}>
@@ -504,7 +545,10 @@ export function SettingsPage({
               </div>
 
               <div className="flex items-center justify-between gap-3 sm:col-span-2">
-                <Label htmlFor={`${formId}-preserve`} className="cursor-pointer leading-snug font-normal">
+                <Label
+                  htmlFor={`${formId}-preserve`}
+                  className="cursor-pointer leading-snug font-normal"
+                >
                   {t(locale, "preserveEnglishTermsLabel")}
                 </Label>
                 <Switch
@@ -520,7 +564,13 @@ export function SettingsPage({
               <Separator className="sm:col-span-2" />
 
               <div className="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <Button type="button" variant="outline" size="sm" onClick={onOpenUserMemory} className="h-10 sm:h-8">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onOpenUserMemory}
+                  className="h-10 sm:h-8"
+                >
                   <NotebookPen aria-hidden="true" />
                   {t(locale, "globalMemory")}
                 </Button>
@@ -533,7 +583,11 @@ export function SettingsPage({
                     </span>
                   ) : null}
                   <Button type="submit" disabled={formDisabled}>
-                    {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+                    {saving ? (
+                      <Loader2 className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Save aria-hidden="true" />
+                    )}
                     {t(locale, "saveSettings")}
                   </Button>
                 </div>
@@ -558,9 +612,17 @@ function StatusField({
   children: string;
 }): ReactElement {
   return (
-    <div className={wide ? "col-span-2 flex min-w-0 flex-col gap-0.5" : "flex min-w-0 flex-col gap-0.5"}>
+    <div
+      className={
+        wide ? "col-span-2 flex min-w-0 flex-col gap-0.5" : "flex min-w-0 flex-col gap-0.5"
+      }
+    >
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={className === undefined ? "font-mono text-xs" : `font-mono text-xs ${className}`}>{children}</dd>
+      <dd
+        className={className === undefined ? "font-mono text-xs" : `font-mono text-xs ${className}`}
+      >
+        {children}
+      </dd>
     </div>
   );
 }

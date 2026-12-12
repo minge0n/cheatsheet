@@ -1,12 +1,15 @@
 import { ExternalLink, Send } from "lucide-react";
-import { useId, useState, type FormEvent, type ReactElement } from "react";
+import { type FormEvent, type ReactElement, useId, useState } from "react";
 import { t } from "../lib/i18n";
 import type { ClaudeSetupStatus, UiLocale } from "../lib/types";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-export function pendingClaudeAuthUrl(status: ClaudeSetupStatus | null, authUrl: string | null): string | null {
+export function pendingClaudeAuthUrl(
+  status: ClaudeSetupStatus | null,
+  authUrl: string | null
+): string | null {
   if (authUrl !== null) {
     return authUrl;
   }
@@ -17,7 +20,10 @@ export function pendingClaudeAuthUrl(status: ClaudeSetupStatus | null, authUrl: 
   return status.pending_auth_url;
 }
 
-export function isAwaitingClaudeOauthCode(status: ClaudeSetupStatus | null, authUrl: string | null): boolean {
+export function isAwaitingClaudeOauthCode(
+  status: ClaudeSetupStatus | null,
+  authUrl: string | null
+): boolean {
   if (status !== null && status.authenticated) {
     return false;
   }

@@ -3,7 +3,11 @@ import { Check, Minus } from "lucide-react";
 import type { ComponentProps, ReactElement } from "react";
 import { cn } from "../../lib/utils";
 
-export function Checkbox({ className, checked, ...props }: ComponentProps<typeof Root>): ReactElement {
+export function Checkbox({
+  className,
+  checked,
+  ...props
+}: ComponentProps<typeof Root>): ReactElement {
   return (
     <Root
       checked={checked}

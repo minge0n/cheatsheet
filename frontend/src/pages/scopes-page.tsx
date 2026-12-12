@@ -1,28 +1,41 @@
 import { ArrowRight, GraduationCap, Loader2, Plus, X } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
+import { type FormEvent, type ReactElement, useEffect, useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ErrorNotice, PageShell } from "../components/page-shell";
 import { formatSectionLabel, SectionDepthTree } from "../components/section-depth-tree";
 import { Badge, type BadgeProps } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "../components/ui/card";
 import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Progress } from "../components/ui/progress";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 import { Separator } from "../components/ui/separator";
 import { Switch } from "../components/ui/switch";
 import { Textarea } from "../components/ui/textarea";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
-import { t, type TranslationKey } from "../lib/i18n";
+import { type TranslationKey, t } from "../lib/i18n";
 import {
   createSectionHierarchy,
+  type SectionHierarchy,
   sectionCheckState,
   selectedSourceSectionIds,
   toggleSectionSelection,
-  type SectionHierarchy,
 } from "../lib/section-tree";
 import type { ExamScopeRecord, ExamScopeSourceInput, TextbookRecord, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
@@ -88,7 +101,9 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
         )
       }
     >
-      {wizardOpen ? <CreateScopeWizard locale={locale} onCancel={() => setWizardOpen(false)} /> : null}
+      {wizardOpen ? (
+        <CreateScopeWizard locale={locale} onCancel={() => setWizardOpen(false)} />
+      ) : null}
 
       <ErrorNotice message={error} />
 
@@ -109,32 +124,37 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
             const ready = scope.generation_status === "ready";
             const generating = scope.generation_status === "generating";
             const totalUnits = scope.total_units !== undefined ? scope.total_units : 0;
-            const completedUnits =
-              scope.completed_units !== undefined ? scope.completed_units : 0;
+            const completedUnits = scope.completed_units !== undefined ? scope.completed_units : 0;
             const percent =
-              totalUnits > 0
-                ? Math.min(100, Math.round((completedUnits / totalUnits) * 100))
-                : 10;
+              totalUnits > 0 ? Math.min(100, Math.round((completedUnits / totalUnits) * 100)) : 10;
 
             return (
               <li key={scope.id}>
                 <Card className="flex h-full flex-col">
                   <CardHeader>
                     <div className="flex items-start justify-between gap-2">
-                      <CardTitle className="line-clamp-2 min-w-0 break-words">{scope.title}</CardTitle>
+                      <CardTitle className="line-clamp-2 min-w-0 break-words">
+                        {scope.title}
+                      </CardTitle>
                       <Badge variant={status.variant} className="shrink-0">
-                        {generating ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+                        {generating ? (
+                          <Loader2 className="animate-spin" aria-hidden="true" />
+                        ) : null}
                         {t(locale, status.key)}
                       </Badge>
                     </div>
                     {scope.description.length > 0 ? (
-                      <CardDescription className="line-clamp-2">{scope.description}</CardDescription>
+                      <CardDescription className="line-clamp-2">
+                        {scope.description}
+                      </CardDescription>
                     ) : null}
                   </CardHeader>
                   <CardContent className="flex flex-col gap-3">
                     <div className="flex flex-wrap gap-1.5">
                       <Badge variant="outline">
-                        {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
+                        {scope.output_language === "ko"
+                          ? t(locale, "languageKo")
+                          : t(locale, "languageEn")}
                       </Badge>
                       {scope.preserve_english_terms ? (
                         <Badge variant="outline">{t(locale, "preserveEnglishTermsLabel")}</Badge>
@@ -150,16 +170,28 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
                             </span>
                           ) : null}
                         </div>
-                        <Progress value={percent} aria-label={t(locale, "generatingUnitsProgress")} />
+                        <Progress
+                          value={percent}
+                          aria-label={t(locale, "generatingUnitsProgress")}
+                        />
                       </div>
                     ) : null}
                     {scope.generation_error !== undefined && scope.generation_error !== null ? (
-                      <p className="line-clamp-2 text-xs text-destructive">{scope.generation_error}</p>
+                      <p className="line-clamp-2 text-xs text-destructive">
+                        {scope.generation_error}
+                      </p>
                     ) : null}
                   </CardContent>
                   <CardFooter className="mt-auto">
-                    <Button asChild variant={ready ? "default" : "outline"} size="sm" className="w-full sm:w-auto">
-                      <Link to={ready ? `/scopes/${scope.id}/study` : `/scopes/${scope.id}/onboarding`}>
+                    <Button
+                      asChild
+                      variant={ready ? "default" : "outline"}
+                      size="sm"
+                      className="w-full sm:w-auto"
+                    >
+                      <Link
+                        to={ready ? `/scopes/${scope.id}/study` : `/scopes/${scope.id}/onboarding`}
+                      >
                         {ready ? t(locale, "openStudyWorkspace") : t(locale, "continueOnboarding")}
                         <ArrowRight aria-hidden="true" />
                       </Link>
@@ -175,9 +207,18 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
   );
 }
 
-type SelectionState = Record<string, { hierarchy: SectionHierarchy | null; picked: ReadonlySet<string> }>;
+type SelectionState = Record<
+  string,
+  { hierarchy: SectionHierarchy | null; picked: ReadonlySet<string> }
+>;
 
-function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: () => void }): ReactElement {
+function CreateScopeWizard({
+  locale,
+  onCancel,
+}: {
+  locale: UiLocale;
+  onCancel: () => void;
+}): ReactElement {
   const formId = useId();
   const navigate = useNavigate();
   const [textbooks, setTextbooks] = useState<Array<TextbookRecord>>([]);
@@ -250,13 +291,26 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
       if (entry === undefined) {
         continue;
       }
-      const sectionIds = entry.hierarchy === null ? [] : selectedSourceSectionIds(entry.hierarchy, entry.picked);
+      const sectionIds =
+        entry.hierarchy === null ? [] : selectedSourceSectionIds(entry.hierarchy, entry.picked);
       if (sectionIds.length === 0) {
-        sources.push({ textbook_id: textbookId, section_id: null, start_page: null, end_page: null, note: "" });
+        sources.push({
+          textbook_id: textbookId,
+          section_id: null,
+          start_page: null,
+          end_page: null,
+          note: "",
+        });
         continue;
       }
       for (const sectionId of sectionIds) {
-        sources.push({ textbook_id: textbookId, section_id: sectionId, start_page: null, end_page: null, note: "" });
+        sources.push({
+          textbook_id: textbookId,
+          section_id: sectionId,
+          start_page: null,
+          end_page: null,
+          note: "",
+        });
       }
     }
     setSubmitting(true);
@@ -313,7 +367,10 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
           <div className="grid items-end gap-4 md:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${formId}-lang`}>{t(locale, "outputLanguageLabel")}</Label>
-              <Select value={outputLanguage} onValueChange={(value) => setOutputLanguage(value === "en" ? "en" : "ko")}>
+              <Select
+                value={outputLanguage}
+                onValueChange={(value) => setOutputLanguage(value === "en" ? "en" : "ko")}
+              >
                 <SelectTrigger id={`${formId}-lang`}>
                   <SelectValue />
                 </SelectTrigger>
@@ -324,17 +381,26 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
               </Select>
             </div>
             <div className="flex min-h-10 items-center justify-between gap-3 rounded-md border border-border px-3 py-2 sm:min-h-9 sm:py-1.5">
-              <Label htmlFor={`${formId}-preserve`} className="min-w-0 cursor-pointer leading-snug font-normal">
+              <Label
+                htmlFor={`${formId}-preserve`}
+                className="min-w-0 cursor-pointer leading-snug font-normal"
+              >
                 {t(locale, "preserveEnglishTermsLabel")}
               </Label>
-              <Switch id={`${formId}-preserve`} checked={preserveTerms} onCheckedChange={setPreserveTerms} />
+              <Switch
+                id={`${formId}-preserve`}
+                checked={preserveTerms}
+                onCheckedChange={setPreserveTerms}
+              />
             </div>
           </div>
 
           <Separator />
 
           <fieldset className="flex flex-col gap-3">
-            <legend className="mb-1 text-sm font-medium">{t(locale, "selectSectionsPrompt")}</legend>
+            <legend className="mb-1 text-sm font-medium">
+              {t(locale, "selectSectionsPrompt")}
+            </legend>
             <p className="text-xs text-muted-foreground">{t(locale, "wholeTextbook")}</p>
             {textbooks.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
@@ -359,7 +425,9 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
                         <Checkbox
                           id={textbookCheckboxId}
                           checked={entry !== undefined}
-                          onCheckedChange={(checked) => void toggleTextbook(textbook.id, checked === true)}
+                          onCheckedChange={(checked) =>
+                            void toggleTextbook(textbook.id, checked === true)
+                          }
                         />
                         <Label htmlFor={textbookCheckboxId} className="cursor-pointer leading-snug">
                           {textbook.title}
@@ -385,7 +453,11 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
                                 <div className="flex min-w-0 items-start gap-2">
                                   <Checkbox
                                     id={sectionCheckboxId}
-                                    checked={sectionCheckState(hierarchy, entry.picked, node.section.id)}
+                                    checked={sectionCheckState(
+                                      hierarchy,
+                                      entry.picked,
+                                      node.section.id
+                                    )}
                                     onCheckedChange={(checked) =>
                                       toggleSection(textbook.id, node.section.id, checked === true)
                                     }
@@ -422,7 +494,11 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
               {t(locale, "cancel")}
             </Button>
             <Button type="submit" disabled={!canSubmit}>
-              {submitting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+              {submitting ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : (
+                <ArrowRight aria-hidden="true" />
+              )}
               {t(locale, "startOnboardingChat")}
             </Button>
           </div>

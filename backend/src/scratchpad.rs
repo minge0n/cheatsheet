@@ -96,7 +96,9 @@ pub async fn get_or_create_scratchpad(
         }
         ScratchpadScope::ExamScope => {
             let scope_id = exam_scope_id.ok_or_else(|| {
-                ScratchpadError::InvalidInput("exam_scope_id required for exam_scope scratchpad".to_string())
+                ScratchpadError::InvalidInput(
+                    "exam_scope_id required for exam_scope scratchpad".to_string(),
+                )
             })?;
 
             sqlx::query(
@@ -223,7 +225,8 @@ pub async fn patch_scratchpad_section(
 ) -> Result<ScratchpadDocument, ScratchpadError> {
     for _ in 0..4 {
         let current = get_or_create_scratchpad(pool, user_id, scope, exam_scope_id).await?;
-        let merged = upsert_markdown_section(&current.content_markdown, section_heading, section_body);
+        let merged =
+            upsert_markdown_section(&current.content_markdown, section_heading, section_body);
         match replace_scratchpad(pool, current.id, current.version, &merged).await {
             Ok(updated) => return Ok(updated),
             Err(ScratchpadError::VersionConflict { .. }) => continue,

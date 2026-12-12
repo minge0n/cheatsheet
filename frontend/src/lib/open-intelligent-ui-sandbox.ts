@@ -120,13 +120,13 @@ export function parseSandboxBridgeMessage(
   if (!isRecord(data)) {
     return null;
   }
-  if (data["source"] !== "cheatsheet-sandbox" || data["frameId"] !== expectedFrameId) {
+  if (data.source !== "cheatsheet-sandbox" || data.frameId !== expectedFrameId) {
     return null;
   }
 
-  const msgType = data["type"];
+  const msgType = data.type;
   if (msgType === "resize") {
-    const height = data["height"];
+    const height = data.height;
     if (typeof height === "number" && Number.isFinite(height)) {
       return {
         type: "resize",
@@ -138,7 +138,7 @@ export function parseSandboxBridgeMessage(
   }
 
   if (msgType === "send_prompt") {
-    const text = data["text"];
+    const text = data.text;
     if (typeof text === "string" && text.trim().length > 0) {
       return {
         type: "send_prompt",

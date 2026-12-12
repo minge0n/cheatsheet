@@ -1,5 +1,5 @@
 import { Library, Link2, Loader2, Search } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ErrorNotice, PageShell } from "../components/page-shell";
 import { ProblemCard } from "../components/problem-card";
@@ -7,7 +7,13 @@ import { ProblemSynthesizerDialog } from "../components/problem-synthesizer-dial
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { PaginationBar } from "../components/ui/pagination";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 import { Separator } from "../components/ui/separator";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
@@ -137,7 +143,11 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
   const rangeEnd = Math.min(total, rangeStart + problems.length - 1);
   const numberFormat = new Intl.NumberFormat(locale);
 
-  async function handleSubmit(params: { problemId: string; answerText: string; photos: Array<File> }): Promise<void> {
+  async function handleSubmit(params: {
+    problemId: string;
+    answerText: string;
+    photos: Array<File>;
+  }): Promise<void> {
     setSubmittingId(params.problemId);
     try {
       await api.submitProblemAttempt({
@@ -187,7 +197,10 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
               setPage(1);
             }}
           >
-            <SelectTrigger aria-label={t(locale, "allTextbooksFilter")} className="col-span-2 w-full sm:w-56">
+            <SelectTrigger
+              aria-label={t(locale, "allTextbooksFilter")}
+              className="col-span-2 w-full sm:w-56"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -248,7 +261,9 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
             <span>
               {t(locale, "showingProblemsCount")}{" "}
               <span className="font-medium text-foreground">{numberFormat.format(total)}</span>
-              {total > 0 ? ` · ${numberFormat.format(rangeStart)}–${numberFormat.format(rangeEnd)}` : null}
+              {total > 0
+                ? ` · ${numberFormat.format(rangeStart)}–${numberFormat.format(rangeEnd)}`
+                : null}
             </span>
           )}
         </p>
@@ -261,7 +276,10 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
               setPage(1);
             }}
           >
-            <SelectTrigger aria-label={t(locale, "pageSizeLabel")} className="h-10 w-20 tabular-nums sm:h-8">
+            <SelectTrigger
+              aria-label={t(locale, "pageSizeLabel")}
+              className="h-10 w-20 tabular-nums sm:h-8"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -303,7 +321,12 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
       )}
 
       {totalPages > 1 ? (
-        <PaginationBar locale={locale} page={page} totalPages={totalPages} onPageChange={handlePageChange} />
+        <PaginationBar
+          locale={locale}
+          page={page}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+        />
       ) : null}
 
       <ProblemSynthesizerDialog
@@ -392,7 +415,10 @@ function AttachControl({
         {t(locale, "attachToScope")}
       </span>
       <Select value={scopeId} onValueChange={setScopeId}>
-        <SelectTrigger aria-label={t(locale, "selectScope")} className="w-full bg-background sm:h-8 sm:w-48">
+        <SelectTrigger
+          aria-label={t(locale, "selectScope")}
+          className="w-full bg-background sm:h-8 sm:w-48"
+        >
           <SelectValue placeholder={t(locale, "selectScope")} />
         </SelectTrigger>
         <SelectContent>
@@ -404,7 +430,10 @@ function AttachControl({
         </SelectContent>
       </Select>
       <Select value={unitId} onValueChange={setUnitId} disabled={units.length === 0}>
-        <SelectTrigger aria-label={t(locale, "selectUnit")} className="w-full bg-background sm:h-8 sm:w-48">
+        <SelectTrigger
+          aria-label={t(locale, "selectUnit")}
+          className="w-full bg-background sm:h-8 sm:w-48"
+        >
           <SelectValue placeholder={t(locale, "selectUnit")} />
         </SelectTrigger>
         <SelectContent>
@@ -425,7 +454,11 @@ function AttachControl({
         {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
         {t(locale, "attach")}
       </Button>
-      {done ? <span className="text-xs text-emerald-600 dark:text-emerald-400">{t(locale, "attached")}</span> : null}
+      {done ? (
+        <span className="text-xs text-emerald-600 dark:text-emerald-400">
+          {t(locale, "attached")}
+        </span>
+      ) : null}
     </div>
   );
 }

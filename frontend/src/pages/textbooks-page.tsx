@@ -12,14 +12,14 @@ import {
   X,
 } from "lucide-react";
 import {
+  type DragEvent,
+  type FormEvent,
+  type ReactElement,
   useCallback,
   useEffect,
   useId,
   useMemo,
   useState,
-  type DragEvent,
-  type FormEvent,
-  type ReactElement,
 } from "react";
 import { MathMarkdown } from "../components/math-markdown";
 import { ErrorNotice, PageShell } from "../components/page-shell";
@@ -43,7 +43,7 @@ import { Progress } from "../components/ui/progress";
 import { Separator } from "../components/ui/separator";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
-import { t, type TranslationKey } from "../lib/i18n";
+import { type TranslationKey, t } from "../lib/i18n";
 import { createSectionHierarchy } from "../lib/section-tree";
 import type { TextbookDetail, TextbookRecord, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
@@ -149,7 +149,10 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
     void reload();
   }, [reload]);
 
-  const activeKey = textbooks.filter(isActive).map((tb) => tb.id).join(",");
+  const activeKey = textbooks
+    .filter(isActive)
+    .map((tb) => tb.id)
+    .join(",");
 
   useEffect(() => {
     if (activeKey === "" || typeof EventSource === "undefined") {
@@ -296,10 +299,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form
-            onSubmit={(event) => void handleUpload(event)}
-            className="flex flex-col gap-4"
-          >
+          <form onSubmit={(event) => void handleUpload(event)} className="flex flex-col gap-4">
             <input
               key={fileInputKey}
               id={`${formId}-file`}
@@ -334,12 +334,16 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                   <span className="text-sm font-medium text-foreground">
                     {dragActive ? t(locale, "textbookDropActive") : t(locale, "textbookDropHint")}
                   </span>
-                  <span className="text-xs text-muted-foreground">{t(locale, "textbookFileLabel")}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {t(locale, "textbookFileLabel")}
+                  </span>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <FileText className="size-4 text-accent-foreground" aria-hidden="true" />
-                  <span className="max-w-full min-w-0 font-medium text-sm break-all text-foreground">{file.name}</span>
+                  <span className="max-w-full min-w-0 font-medium text-sm break-all text-foreground">
+                    {file.name}
+                  </span>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {formatFileSize(file.size)}
                   </span>
@@ -374,7 +378,11 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                 />
               </div>
               <Button type="submit" disabled={file === null || uploading}>
-                {uploading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                {uploading ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload aria-hidden="true" />
+                )}
                 {uploading ? t(locale, "uploading") : t(locale, "uploadTextbook")}
               </Button>
             </div>
@@ -403,8 +411,12 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                 textbook={textbook}
                 onOpen={() => void openDetail(textbook.id)}
                 onRetry={() => void runAndReload(() => api.retryTextbookExtraction(textbook.id))}
-                onReconsolidate={() => void runAndReload(() => api.reconsolidateTextbook(textbook.id))}
-                onReextract={() => void runAndReload(() => api.retryTextbookExtraction(textbook.id, true))}
+                onReconsolidate={() =>
+                  void runAndReload(() => api.reconsolidateTextbook(textbook.id))
+                }
+                onReextract={() =>
+                  void runAndReload(() => api.retryTextbookExtraction(textbook.id, true))
+                }
                 onDelete={() => void handleDelete(textbook.id)}
               />
             </li>
@@ -541,7 +553,9 @@ function TextbookCard({
         {textbook.error_message !== null ? (
           <Alert variant="destructive" className="px-3 py-2">
             <CircleAlert aria-hidden="true" />
-            <AlertDescription className="line-clamp-3 text-xs">{textbook.error_message}</AlertDescription>
+            <AlertDescription className="line-clamp-3 text-xs">
+              {textbook.error_message}
+            </AlertDescription>
           </Alert>
         ) : null}
         <Separator />

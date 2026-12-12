@@ -5,14 +5,14 @@ import {
   ClipboardList,
   Languages,
   Library,
+  type LucideIcon,
   Monitor,
   Moon,
   NotebookPen,
   Settings,
   Sun,
-  type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { type ReactElement, useCallback, useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router";
 import { ClaudeSetupBanner } from "./components/claude-setup-banner";
 import { ScratchpadDialog } from "./components/scratchpad-dialog";
@@ -31,7 +31,7 @@ import { Separator } from "./components/ui/separator";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { api } from "./lib/api";
 import { errorMessage } from "./lib/format";
-import { t, type TranslationKey } from "./lib/i18n";
+import { type TranslationKey, t } from "./lib/i18n";
 import type { ClaudeSetupStatus, ThemePreference, UiLocale } from "./lib/types";
 import { useResolvedTheme } from "./lib/use-resolved-theme";
 import { cn } from "./lib/utils";
@@ -280,6 +280,7 @@ export function App(): ReactElement {
                 <span className="hidden sm:inline">{t(locale, "navSettings")}</span>
                 {claudeStatus !== null ? (
                   <span
+                    role="img"
                     aria-label={
                       authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
                     }
@@ -309,8 +310,12 @@ export function App(): ReactElement {
                     value={locale}
                     onValueChange={(value) => persistPreferences(parseLocaleValue(value), theme)}
                   >
-                    <DropdownMenuRadioItem value="ko">{t(locale, "languageKo")}</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="en">{t(locale, "languageEn")}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="ko">
+                      {t(locale, "languageKo")}
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="en">
+                      {t(locale, "languageEn")}
+                    </DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel>{t(locale, "themeLabel")}</DropdownMenuLabel>
@@ -333,7 +338,9 @@ export function App(): ReactElement {
               </DropdownMenu>
             </div>
           </div>
-          {!authenticated && banner !== null ? <div className="px-4 pb-3 lg:px-6">{banner}</div> : null}
+          {!authenticated && banner !== null ? (
+            <div className="px-4 pb-3 lg:px-6">{banner}</div>
+          ) : null}
           {claudeError !== null ? (
             <div className="px-4 pb-3 lg:px-6">
               <Alert variant="destructive" className="py-2 text-xs">
@@ -349,7 +356,10 @@ export function App(): ReactElement {
             <Route path="/" element={<Navigate to="/scopes" replace />} />
             <Route path="/textbooks" element={<TextbooksPage locale={locale} />} />
             <Route path="/scopes" element={<ScopesPage locale={locale} />} />
-            <Route path="/scopes/:scopeId/onboarding" element={<OnboardingPage locale={locale} />} />
+            <Route
+              path="/scopes/:scopeId/onboarding"
+              element={<OnboardingPage locale={locale} />}
+            />
             <Route
               path="/scopes/:scopeId/study"
               element={<StudyPage locale={locale} resolvedTheme={resolvedTheme} />}
@@ -405,8 +415,11 @@ export function App(): ReactElement {
                   <Settings className="size-5 shrink-0" aria-hidden="true" />
                   {claudeStatus !== null ? (
                     <span
+                      role="img"
                       aria-label={
-                        authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
+                        authenticated
+                          ? t(locale, "claudeConnected")
+                          : t(locale, "claudeSetupNeeded")
                       }
                       className={cn(
                         "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-background",

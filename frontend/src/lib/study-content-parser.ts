@@ -20,18 +20,14 @@ export function parseInteractiveUiPayload(raw: unknown): InteractiveUiPayload | 
   if (!isRecord(raw)) {
     return null;
   }
-  const title = raw["title"];
-  const initialHeight = raw["initialHeight"];
-  const css = raw["css"];
-  const html = raw["html"];
-  const jsFunctions = raw["jsFunctions"];
-  const jsExpressions = raw["jsExpressions"];
+  const title = raw.title;
+  const initialHeight = raw.initialHeight;
+  const css = raw.css;
+  const html = raw.html;
+  const jsFunctions = raw.jsFunctions;
+  const jsExpressions = raw.jsExpressions;
 
-  if (
-    typeof title !== "string" ||
-    typeof html !== "string" ||
-    typeof css !== "string"
-  ) {
+  if (typeof title !== "string" || typeof html !== "string" || typeof css !== "string") {
     return null;
   }
 
@@ -50,10 +46,7 @@ export function parseInteractiveUiPayload(raw: unknown): InteractiveUiPayload | 
   };
 }
 
-function flushMarkdownBuffer(
-  buffer: Array<string>,
-  output: Array<ContentSegment>
-): void {
+function flushMarkdownBuffer(buffer: Array<string>, output: Array<ContentSegment>): void {
   const joined = buffer.join("\n").trim();
   buffer.length = 0;
   if (joined.length > 0) {

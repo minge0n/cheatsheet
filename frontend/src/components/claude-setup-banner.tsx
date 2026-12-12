@@ -1,8 +1,19 @@
-import { CheckCircle2, ExternalLink, KeyRound, LogIn, RefreshCw, TriangleAlert } from "lucide-react";
-import { useState, type FormEvent, type ReactElement } from "react";
+import {
+  CheckCircle2,
+  ExternalLink,
+  KeyRound,
+  LogIn,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
+import { type FormEvent, type ReactElement, useState } from "react";
 import { t } from "../lib/i18n";
 import type { ClaudeSetupStatus, UiLocale } from "../lib/types";
-import { ClaudeOauthCodeForm, isAwaitingClaudeOauthCode, pendingClaudeAuthUrl } from "./claude-oauth-code-form";
+import {
+  ClaudeOauthCodeForm,
+  isAwaitingClaudeOauthCode,
+  pendingClaudeAuthUrl,
+} from "./claude-oauth-code-form";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -59,7 +70,8 @@ export function ClaudeSetupBanner({
       : t(locale, "claudeSetupHint")
     : t(locale, "claudeCliMissing");
   const pendingUrl = pendingClaudeAuthUrl(status, authUrl);
-  const awaitingCode = onSubmitOauthCode !== undefined && isAwaitingClaudeOauthCode(status, authUrl);
+  const awaitingCode =
+    onSubmitOauthCode !== undefined && isAwaitingClaudeOauthCode(status, authUrl);
 
   return (
     <Alert variant="warning" role="region" aria-label={t(locale, "claudeSetupNeeded")}>
@@ -67,7 +79,9 @@ export function ClaudeSetupBanner({
       <AlertTitle className="flex flex-wrap items-baseline gap-2">
         {t(locale, "claudeSetupNeeded")}
         {status.cli_version !== null ? (
-          <span className="font-mono text-xs font-normal text-muted-foreground">CLI {status.cli_version}</span>
+          <span className="font-mono text-xs font-normal text-muted-foreground">
+            CLI {status.cli_version}
+          </span>
         ) : null}
       </AlertTitle>
       <AlertDescription className="gap-3 text-foreground">

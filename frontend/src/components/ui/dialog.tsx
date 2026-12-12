@@ -56,7 +56,9 @@ export function Dialog({
               <X className="size-4" aria-hidden="true" />
             </Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
+            {children}
+          </div>
         </Content>
       </Portal>
     </Root>
@@ -66,7 +68,10 @@ export function Dialog({
 export function DialogFooter({ className, ...props }: ComponentProps<"div">): ReactElement {
   return (
     <div
-      className={cn("mt-4 flex flex-wrap items-center justify-end gap-2 max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1", className)}
+      className={cn(
+        "mt-4 flex flex-wrap items-center justify-end gap-2 max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1",
+        className
+      )}
       {...props}
     />
   );

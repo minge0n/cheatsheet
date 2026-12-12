@@ -9,10 +9,10 @@ use cheatsheet_backend::textbooks::{
 };
 use serde_json::json;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::mpsc;
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 
 struct ConcurrencyTrackingExtractorRuntime {
     in_flight: AtomicUsize,
@@ -99,9 +99,11 @@ fn splits_markdown_by_chapters_when_exceeding_chunk_limit() {
 }
 
 #[tokio::test]
-async fn extracts_textbook_in_parallel_respecting_semaphore_and_persists_text_sections_and_problems() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string());
+async fn extracts_textbook_in_parallel_respecting_semaphore_and_persists_text_sections_and_problems()
+ {
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string()
+    });
     let pool = init_db(&db_url).await.expect("db pool");
     let user = ensure_default_user(&pool).await.expect("default user");
 

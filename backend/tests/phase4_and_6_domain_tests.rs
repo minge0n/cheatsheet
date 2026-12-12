@@ -4,21 +4,21 @@ use cheatsheet_backend::agent_runtime::{
 };
 use cheatsheet_backend::db::{ensure_default_user, init_db};
 use cheatsheet_backend::exam_scopes::{
-    advance_onboarding_chat, create_exam_scope, generate_study_materials, CreateExamScopeInput,
-    ExamScopeSourceInput,
+    CreateExamScopeInput, ExamScopeSourceInput, advance_onboarding_chat, create_exam_scope,
+    generate_study_materials,
 };
-use cheatsheet_backend::grading::{submit_problem_attempt_and_grade, UploadedSolutionImage};
+use cheatsheet_backend::grading::{UploadedSolutionImage, submit_problem_attempt_and_grade};
 use cheatsheet_backend::problem_bank::{
-    list_problems, synthesize_problems_into_bank, SynthesizeProblemsInput,
+    SynthesizeProblemsInput, list_problems, synthesize_problems_into_bank,
 };
 use cheatsheet_backend::study::{
-    create_study_chat_session, list_chat_messages, list_study_units, send_study_chat_message,
-    SelectionContext,
+    SelectionContext, create_study_chat_session, list_chat_messages, list_study_units,
+    send_study_chat_message,
 };
 use serde_json::json;
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::Arc;
+use std::sync::Mutex;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
@@ -95,12 +95,17 @@ impl AgentRuntime for ScriptedStudyRuntime {
             });
         }
 
-        if invocation.json_schema.is_some() && invocation.system_prompt.contains("study-note-author") {
+        if invocation.json_schema.is_some()
+            && invocation.system_prompt.contains("study-note-author")
+        {
             let first_prob_id = invocation
                 .input
                 .text
                 .lines()
-                .find_map(|line| line.strip_prefix("- Problem ID: ").map(|rest| rest.split_whitespace().next().unwrap_or("").to_string()))
+                .find_map(|line| {
+                    line.strip_prefix("- Problem ID: ")
+                        .map(|rest| rest.split_whitespace().next().unwrap_or("").to_string())
+                })
                 .unwrap_or_default();
 
             let generated = json!({
@@ -127,7 +132,8 @@ impl AgentRuntime for ScriptedStudyRuntime {
         }
 
         Ok(AgentCompletion {
-            text: "선택하신 수식 $\\int u\\,dv = uv - \\int v\\,du$에서 부호를 주의하세요.".to_string(),
+            text: "선택하신 수식 $\\int u\\,dv = uv - \\int v\\,du$에서 부호를 주의하세요."
+                .to_string(),
             structured_output: None,
             interactive_ui_blocks: vec![json!({
                 "title": "부분적분 면적 시각화",
@@ -143,8 +149,9 @@ impl AgentRuntime for ScriptedStudyRuntime {
 
 #[tokio::test]
 async fn end_to_end_multi_textbook_scope_onboarding_multi_photo_grading_to_chat_and_problem_bank() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string()
+    });
     let pool = init_db(&db_url).await.expect("db pool");
     let user = ensure_default_user(&pool).await.expect("default user");
     let skills_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills");
@@ -197,7 +204,9 @@ async fn end_to_end_multi_textbook_scope_onboarding_multi_photo_grading_to_chat_
         .bind(book_a)
         .bind(sec_a)
         .bind(idx)
-        .bind(format!("Compute integral #{idx}: $\\int_0^1 x e^{{-x}} dx$"))
+        .bind(format!(
+            "Compute integral #{idx}: $\\int_0^1 x e^{{-x}} dx$"
+        ))
         .bind(json!(["integration-by-parts"]))
         .execute(&pool)
         .await
@@ -327,7 +336,8 @@ async fn end_to_end_multi_textbook_scope_onboarding_multi_photo_grading_to_chat_
     assert!(
         session_messages
             .iter()
-            .any(|m| m.id == attempt.feedback_message_id && m.content_markdown.contains("2번째 사진 3번째 줄")),
+            .any(|m| m.id == attempt.feedback_message_id
+                && m.content_markdown.contains("2번째 사진 3번째 줄")),
         "grading critique must be posted directly into the right-hand AI chat session"
     );
 

@@ -1,13 +1,13 @@
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
-import { useId, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import { t, type TranslationKey } from "../lib/i18n";
+import { type ReactElement, type ReactNode, useId, useMemo, useState } from "react";
+import { type TranslationKey, t } from "../lib/i18n";
 import {
   buildSectionTree,
   expandableSectionIds,
   maxTreeLevel,
-  visibleTreeRows,
   type SectionHierarchy,
   type SectionTreeNode,
+  visibleTreeRows,
 } from "../lib/section-tree";
 import type { TextbookSectionRecord, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
@@ -32,14 +32,19 @@ function indentClass(level: number): string {
 }
 
 export function formatSectionLabel(section: TextbookSectionRecord): string {
-  return section.chapter_label.length > 0 ? `${section.chapter_label} · ${section.title}` : section.title;
+  return section.chapter_label.length > 0
+    ? `${section.chapter_label} · ${section.title}`
+    : section.title;
 }
 
 export function formatPageRange(locale: UiLocale, section: TextbookSectionRecord): string | null {
   if (section.start_page === null) {
     return null;
   }
-  const end = section.end_page !== null && section.end_page !== section.start_page ? `–${section.end_page}` : "";
+  const end =
+    section.end_page !== null && section.end_page !== section.start_page
+      ? `–${section.end_page}`
+      : "";
 
   return `${t(locale, "pagesLabel")} ${section.start_page}${end}`;
 }
@@ -64,7 +69,10 @@ export function SectionDepthTree({
   const [showAuxiliary, setShowAuxiliary] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
 
-  const roots = useMemo(() => buildSectionTree(hierarchy, showAuxiliary), [hierarchy, showAuxiliary]);
+  const roots = useMemo(
+    () => buildSectionTree(hierarchy, showAuxiliary),
+    [hierarchy, showAuxiliary]
+  );
   const maxLevel = maxTreeLevel(roots);
   const options = DEPTH_OPTIONS.filter((option) => option.level === 1 || option.level <= maxLevel);
   const activeDepth = Math.min(depth, options.length);
@@ -100,11 +108,21 @@ export function SectionDepthTree({
         ) : null}
         {expandable.length > 0 ? (
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setExpanded(new Set(expandable))}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2"
+              onClick={() => setExpanded(new Set(expandable))}
+            >
               <ChevronsUpDown aria-hidden="true" />
               {t(locale, "expandAllChapters")}
             </Button>
-            <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setExpanded(new Set())}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2"
+              onClick={() => setExpanded(new Set())}
+            >
               <ChevronsDownUp aria-hidden="true" />
               {t(locale, "collapseAllChapters")}
             </Button>
@@ -112,7 +130,10 @@ export function SectionDepthTree({
         ) : null}
         <div className="flex items-center gap-2 sm:ml-auto">
           <Switch id={switchId} checked={showAuxiliary} onCheckedChange={setShowAuxiliary} />
-          <Label htmlFor={switchId} className="cursor-pointer text-xs font-normal text-muted-foreground">
+          <Label
+            htmlFor={switchId}
+            className="cursor-pointer text-xs font-normal text-muted-foreground"
+          >
             {t(locale, "showAuxiliarySections")}
           </Label>
         </div>
@@ -138,14 +159,20 @@ export function SectionDepthTree({
                     aria-label={t(locale, isOpen ? "collapseChapter" : "expandChapter")}
                     onClick={() => toggleExpanded(node.section.id)}
                   >
-                    {isOpen ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                    {isOpen ? (
+                      <ChevronDown aria-hidden="true" />
+                    ) : (
+                      <ChevronRight aria-hidden="true" />
+                    )}
                   </Button>
                 ) : (
                   <span className="size-6 shrink-0" aria-hidden="true" />
                 )}
                 <div className="flex min-h-6 min-w-0 flex-1 items-center">{renderNode(node)}</div>
                 {pageRange !== null ? (
-                  <span className="shrink-0 pt-1 text-xs text-muted-foreground tabular-nums">{pageRange}</span>
+                  <span className="shrink-0 pt-1 text-xs text-muted-foreground tabular-nums">
+                    {pageRange}
+                  </span>
                 ) : null}
               </li>
             );

@@ -3,10 +3,7 @@ import {
   buildSandboxedWidgetSrcDoc,
   parseSandboxBridgeMessage,
 } from "../open-intelligent-ui-sandbox";
-import {
-  parseInteractiveUiPayload,
-  splitStudyContentSegments,
-} from "../study-content-parser";
+import { parseInteractiveUiPayload, splitStudyContentSegments } from "../study-content-parser";
 
 describe("splitStudyContentSegments", () => {
   it("preserves LaTeX braces while extracting problem directives and OpenIntelligentUI widgets", () => {
@@ -28,7 +25,7 @@ describe("splitStudyContentSegments", () => {
       "",
       "연습 문제를 풀어보세요.",
       "",
-      ":::problem{id=\"prob-uuid-1\"}",
+      ':::problem{id="prob-uuid-1"}',
       ":::",
     ].join("\n");
 

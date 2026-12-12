@@ -7,6 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit",
+    "check": "biome check .",
+    "check:write": "biome check --write .",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
     "test": "vitest run",
     "preview": "vite preview"
   },
@@ -38,6 +42,7 @@
     "tailwind-merge": "^3.0.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@tailwindcss/vite": "^4.0.14",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",

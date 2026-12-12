@@ -1,26 +1,26 @@
 use async_trait::async_trait;
 use cheatsheet_backend::agent_runtime::{
-    build_claude_cli_args, AgentCompletion, AgentInvocation, AgentPromptInput, AgentRuntime,
-    AgentStreamEvent,
+    AgentCompletion, AgentInvocation, AgentPromptInput, AgentRuntime, AgentStreamEvent,
+    build_claude_cli_args,
 };
 use cheatsheet_backend::db::{ensure_default_user, init_db};
 use cheatsheet_backend::exam_scopes::{
-    advance_onboarding_chat, create_exam_scope, get_exam_scope, CreateExamScopeInput,
-    ExamScopeSourceInput,
+    CreateExamScopeInput, ExamScopeSourceInput, advance_onboarding_chat, create_exam_scope,
+    get_exam_scope,
 };
-use cheatsheet_backend::mcp::{handle_mcp_jsonrpc, McpContext};
-use cheatsheet_backend::skills::{compose_system_prompt, OutputLanguage, PromptLanguageContract};
+use cheatsheet_backend::mcp::{McpContext, handle_mcp_jsonrpc};
+use cheatsheet_backend::skills::{OutputLanguage, PromptLanguageContract, compose_system_prompt};
 use cheatsheet_backend::study::list_study_units;
 use cheatsheet_backend::textbooks::{
     list_textbook_sections, orchestrate_textbook_extraction, register_uploaded_textbook,
     slice_raw_pdf_range,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 
 fn build_minimal_two_page_pdf() -> Vec<u8> {
     let objects = [
@@ -41,7 +41,9 @@ fn build_minimal_two_page_pdf() -> Vec<u8> {
         pdf.extend_from_slice(obj.as_bytes());
     }
     let xref_pos = pdf.len();
-    pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    pdf.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
     for off in offsets {
         pdf.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
     }
@@ -268,7 +270,8 @@ impl AgentRuntime for OrchestratorAndSubagentFakeRuntime {
                     .await;
 
                 Ok(AgentCompletion {
-                    text: "수준 확인이 완료되어 지금 바로 맞춤 학습 노트 생성을 시작했습니다.".to_string(),
+                    text: "수준 확인이 완료되어 지금 바로 맞춤 학습 노트 생성을 시작했습니다."
+                        .to_string(),
                     structured_output: None,
                     interactive_ui_blocks: Vec::new(),
                 })
@@ -425,9 +428,11 @@ fn system_prompt_documents_markdown_formula_contract_and_cli_enforces_800k_autoc
 }
 
 #[tokio::test]
-async fn opus_orchestrators_and_sonnet_subagents_drive_pdf_slicing_extraction_and_autonomous_onboarding_generation() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string());
+async fn opus_orchestrators_and_sonnet_subagents_drive_pdf_slicing_extraction_and_autonomous_onboarding_generation()
+ {
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string()
+    });
     let pool = init_db(&db_url).await.unwrap();
     let user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();
@@ -546,8 +551,16 @@ async fn opus_orchestrators_and_sonnet_subagents_drive_pdf_slicing_extraction_an
     for (role, model, autocompact) in &calls {
         match role.as_str() {
             "textbook-orchestrator" | "onboarding-main" | "curriculum-orchestrator" => {
-                assert_eq!(model.as_deref(), Some("opus"), "main role {role} must use opus");
-                assert_eq!(*autocompact, Some(800_000), "main role {role} must use 800k context");
+                assert_eq!(
+                    model.as_deref(),
+                    Some("opus"),
+                    "main role {role} must use opus"
+                );
+                assert_eq!(
+                    *autocompact,
+                    Some(800_000),
+                    "main role {role} must use 800k context"
+                );
             }
             "textbook-subagent" | "unit-subagent" => {
                 assert_eq!(

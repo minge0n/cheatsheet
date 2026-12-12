@@ -12,22 +12,22 @@ import {
   X,
 } from "lucide-react";
 import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactElement,
-  type ReactNode,
 } from "react";
 import { t } from "../lib/i18n";
 import type { ResolvedTheme } from "../lib/open-intelligent-ui-sandbox";
 import {
+  type InteractiveUiPayload,
   parseInteractiveUiPayload,
   splitStudyContentSegments,
-  type InteractiveUiPayload,
 } from "../lib/study-content-parser";
 import type {
   ChatMessageRecord,
@@ -147,8 +147,9 @@ export function StudyWorkspaceView({
   const activeRevision =
     activeUnit === null
       ? null
-      : activeUnit.revisions.find((rev) => rev.revision_number === activeUnit.active_revision_number) ??
-        null;
+      : (activeUnit.revisions.find(
+          (rev) => rev.revision_number === activeUnit.active_revision_number
+        ) ?? null);
 
   const segments = useMemo(
     () => (activeUnit === null ? [] : splitStudyContentSegments(activeUnit.content_markdown)),
@@ -205,7 +206,12 @@ export function StudyWorkspaceView({
   function captureSelection(): void {
     const pane = leftPaneRef.current;
     const selection = window.getSelection();
-    if (pane === null || selection === null || selection.isCollapsed || selection.rangeCount === 0) {
+    if (
+      pane === null ||
+      selection === null ||
+      selection.isCollapsed ||
+      selection.rangeCount === 0
+    ) {
       setFloating(null);
 
       return;
@@ -313,7 +319,10 @@ export function StudyWorkspaceView({
   const practiceTotalPages = Math.max(1, Math.ceil(visibleRemaining.length / PRACTICE_PAGE_SIZE));
   const currentPracticePage = Math.min(practicePage, practiceTotalPages);
   const practicePageStart = (currentPracticePage - 1) * PRACTICE_PAGE_SIZE;
-  const pagedRemaining = visibleRemaining.slice(practicePageStart, practicePageStart + PRACTICE_PAGE_SIZE);
+  const pagedRemaining = visibleRemaining.slice(
+    practicePageStart,
+    practicePageStart + PRACTICE_PAGE_SIZE
+  );
 
   function handleSelectUnit(unitId: string): void {
     setSelectedUnitId(unitId);
@@ -379,7 +388,9 @@ export function StudyWorkspaceView({
                       value={unit.id}
                       className="h-9 rounded-md px-2.5 text-sm font-normal sm:h-8 text-muted-foreground hover:bg-muted data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-accent-foreground data-[state=active]:shadow-none"
                     >
-                      <span className="font-mono text-[11px] tabular-nums opacity-70">{unit.unit_index + 1}</span>
+                      <span className="font-mono text-[11px] tabular-nums opacity-70">
+                        {unit.unit_index + 1}
+                      </span>
                       {unit.title}
                     </TabsTrigger>
                   ))}
@@ -387,7 +398,10 @@ export function StudyWorkspaceView({
               </Tabs>
               {activeUnit.revisions.length > 0 ? (
                 <div className="flex items-center gap-2">
-                  <Label htmlFor={`${idPrefix}-revision`} className="text-xs font-normal text-muted-foreground">
+                  <Label
+                    htmlFor={`${idPrefix}-revision`}
+                    className="text-xs font-normal text-muted-foreground"
+                  >
                     {t(locale, "revisionLabel")}
                   </Label>
                   <Select
@@ -408,7 +422,9 @@ export function StudyWorkspaceView({
                         ))}
                     </SelectContent>
                   </Select>
-                  {switchingRevision ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                  {switchingRevision ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -431,16 +447,23 @@ export function StudyWorkspaceView({
         >
           <article className="mx-auto w-full max-w-3xl px-3.5 py-5 sm:px-6 sm:py-8 max-md:pb-20">
             {activeUnit === null ? (
-              <p className="py-16 text-center text-sm text-muted-foreground">{t(locale, "noUnits")}</p>
+              <p className="py-16 text-center text-sm text-muted-foreground">
+                {t(locale, "noUnits")}
+              </p>
             ) : (
-              segments.map((segment, index) => {
+              segments.map((segment) => {
                 if (segment.kind === "markdown") {
-                  return <MathMarkdown key={`md-${index}`} markdown={segment.markdown} />;
+                  return (
+                    <MathMarkdown
+                      key={`md-${activeUnit.id}-${segment.markdown.length}-${segment.markdown.slice(0, 32)}`}
+                      markdown={segment.markdown}
+                    />
+                  );
                 }
                 if (segment.kind === "interactive_ui") {
                   return (
                     <GenerativeSandbox
-                      key={`ui-${index}`}
+                      key={`ui-${activeUnit.id}-${segment.widget.title}-${segment.widget.html.length}`}
                       widget={segment.widget}
                       resolvedTheme={resolvedTheme}
                       onSendPrompt={handleSandboxPrompt}
@@ -459,7 +482,10 @@ export function StudyWorkspaceView({
             {visibleRemaining.length > 0 ? (
               <section className="mt-12 flex flex-col">
                 <Separator className="mb-6" />
-                <h2 ref={practiceHeadingRef} className="scroll-mt-4 text-base font-semibold tracking-tight">
+                <h2
+                  ref={practiceHeadingRef}
+                  className="scroll-mt-4 text-base font-semibold tracking-tight"
+                >
                   {t(locale, "moreProblems")}
                 </h2>
                 {pagedRemaining.map(renderProblem)}
@@ -581,12 +607,14 @@ function ChatPanel({
   const listRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
+  const scrollTrigger = messages.length + (sending ? 1 : 0);
+
   useEffect(() => {
     const list = listRef.current;
-    if (list !== null) {
+    if (scrollTrigger >= 0 && list !== null) {
       list.scrollTop = list.scrollHeight;
     }
-  }, [messages, sending]);
+  }, [scrollTrigger]);
 
   useEffect(() => {
     const composer = composerRef.current;
@@ -653,7 +681,10 @@ function ChatPanel({
           </TooltipIconButton>
         </div>
         {sessions.length > 0 ? (
-          <Select value={activeSessionId === null ? "" : activeSessionId} onValueChange={onSelectSession}>
+          <Select
+            value={activeSessionId === null ? "" : activeSessionId}
+            onValueChange={onSelectSession}
+          >
             <SelectTrigger aria-label={t(locale, "sessionLabel")} className="h-10 sm:h-8">
               <SelectValue placeholder="—" />
             </SelectTrigger>
@@ -749,7 +780,11 @@ function ChatPanel({
             className="max-h-40 min-h-16 resize-none"
           />
           <Button type="submit" size="icon" disabled={!canSend} aria-label={t(locale, "send")}>
-            {sending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+            {sending ? (
+              <Loader2 className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Send aria-hidden="true" />
+            )}
           </Button>
         </div>
       </form>
@@ -793,13 +828,13 @@ function ChatBubble({
   return (
     <div className={cn("flex flex-col gap-1.5", isUser ? "items-end" : "items-start")}>
       {quote !== null && quote.quoted_markdown.length > 0 ? (
-        <div
+        <blockquote
           className="flex max-w-[90%] items-start gap-1.5 rounded-md border-l-2 border-ring bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground"
           aria-label={t(locale, "quotedSelection")}
         >
           <Quote className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
           <span className="line-clamp-3 whitespace-pre-wrap">{quote.quoted_markdown}</span>
-        </div>
+        </blockquote>
       ) : null}
       {message.content_markdown.trim().length > 0 ? (
         <div
@@ -815,9 +850,9 @@ function ChatBubble({
       ) : null}
       {widgets.length > 0 ? (
         <div className="w-full">
-          {widgets.map((widget, index) => (
+          {widgets.map((widget) => (
             <GenerativeSandbox
-              key={`${message.id}-${index}`}
+              key={`${message.id}-${widget.title}-${widget.html.length}`}
               widget={widget}
               resolvedTheme={resolvedTheme}
               onSendPrompt={onSendPrompt}

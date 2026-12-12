@@ -1,11 +1,12 @@
 import { Bot, Info, Loader2, Send, Sparkles } from "lucide-react";
 import {
-  useEffect,
-  useRef,
-  useState,
   type FormEvent,
   type KeyboardEvent,
   type ReactElement,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
 } from "react";
 import { useNavigate, useParams } from "react-router";
 import { MathMarkdown } from "../components/math-markdown";
@@ -26,7 +27,7 @@ import { cn } from "../lib/utils";
 
 export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
   const params = useParams();
-  const scopeId = params["scopeId"] === undefined ? "" : params["scopeId"];
+  const scopeId = params.scopeId === undefined ? "" : params.scopeId;
   const navigate = useNavigate();
   const [scope, setScope] = useState<ExamScopeRecord | null>(null);
   const [messages, setMessages] = useState<Array<ChatMessageRecord>>([]);
@@ -37,21 +38,24 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
   const startedRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  function applyUpdatedScope(nextScope: ExamScopeRecord): void {
-    setScope(nextScope);
-    if (nextScope.generation_status === "ready") {
-      navigate(`/scopes/${scopeId}/study`, { replace: true });
+  const applyUpdatedScope = useCallback(
+    (nextScope: ExamScopeRecord): void => {
+      setScope(nextScope);
+      if (nextScope.generation_status === "ready") {
+        navigate(`/scopes/${scopeId}/study`, { replace: true });
 
-      return;
-    }
-    if (nextScope.generation_status === "failed") {
-      const reason =
-        nextScope.generation_error !== undefined && nextScope.generation_error !== null
-          ? nextScope.generation_error
-          : t(locale, "generationFailed");
-      setError(reason);
-    }
-  }
+        return;
+      }
+      if (nextScope.generation_status === "failed") {
+        const reason =
+          nextScope.generation_error !== undefined && nextScope.generation_error !== null
+            ? nextScope.generation_error
+            : t(locale, "generationFailed");
+        setError(reason);
+      }
+    },
+    [scopeId, navigate, locale]
+  );
 
   useEffect(() => {
     if (scopeId === "" || startedRef.current === scopeId) {
@@ -98,7 +102,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
         setSending(false);
       }
     })();
-  }, [scopeId, navigate, locale]);
+  }, [scopeId, navigate, locale, applyUpdatedScope]);
 
   const isGenerating =
     triggeringGenerate || (scope !== null && scope.generation_status === "generating");
@@ -135,12 +139,14 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
     };
   }, [scopeId, scope, navigate, locale]);
 
+  const scrollTrigger = messages.length + (sending ? 1 : 0) + (isGenerating ? 1 : 0);
+
   useEffect(() => {
     const list = listRef.current;
-    if (list !== null) {
+    if (scrollTrigger >= 0 && list !== null) {
       list.scrollTop = list.scrollHeight;
     }
-  }, [messages, sending, isGenerating]);
+  }, [scrollTrigger]);
 
   async function send(): Promise<void> {
     const text = draft.trim();
@@ -213,8 +219,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
     void send();
   }
 
-  const totalUnits =
-    scope !== null && scope.total_units !== undefined ? scope.total_units : 0;
+  const totalUnits = scope !== null && scope.total_units !== undefined ? scope.total_units : 0;
   const completedUnits =
     scope !== null && scope.completed_units !== undefined ? scope.completed_units : 0;
   const progressPercent =
@@ -225,14 +230,18 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
       <div className="border-b border-border">
         <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3 px-3.5 py-3 sm:px-6 sm:py-4">
           <div className="mr-auto flex min-w-0 flex-col gap-0.5">
-            <p className="text-xs font-medium text-muted-foreground">{t(locale, "onboardingTitle")}</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              {t(locale, "onboardingTitle")}
+            </p>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="min-w-0 text-base font-semibold tracking-tight break-words sm:text-lg">
                 {scope === null ? "…" : scope.title}
               </h1>
               {scope !== null ? (
                 <Badge variant="outline">
-                  {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
+                  {scope.output_language === "ko"
+                    ? t(locale, "languageKo")
+                    : t(locale, "languageEn")}
                 </Badge>
               ) : null}
             </div>
@@ -303,7 +312,10 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
                     </span>
                   ) : null}
                 </div>
-                <Progress value={progressPercent} aria-label={t(locale, "generatingUnitsProgress")} />
+                <Progress
+                  value={progressPercent}
+                  aria-label={t(locale, "generatingUnitsProgress")}
+                />
               </AlertDescription>
             </Alert>
           ) : null}

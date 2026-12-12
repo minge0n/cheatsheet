@@ -1,5 +1,5 @@
 import { Sparkles } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
+import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   buildSandboxedWidgetSrcDoc,
   getThemePalette,

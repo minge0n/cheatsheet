@@ -41,7 +41,10 @@ describe("Mobile responsiveness and touch workflows", () => {
     await screen.findByText("아직 시험범위가 없습니다. 새 시험범위를 만들어 보세요.");
     const mobileNav = screen.getByTestId("mobile-bottom-nav");
     expect(await within(mobileNav).findByLabelText("Claude 연결됨")).toBeInTheDocument();
-    expect(within(mobileNav).getByRole("link", { name: /설정/ })).toHaveAttribute("href", "/settings");
+    expect(within(mobileNav).getByRole("link", { name: /설정/ })).toHaveAttribute(
+      "href",
+      "/settings"
+    );
 
     const { container: inputContainer } = render(<Input placeholder="mobile check" />);
     const inputEl = inputContainer.querySelector("input");

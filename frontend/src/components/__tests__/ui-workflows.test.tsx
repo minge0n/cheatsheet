@@ -1,9 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ClaudeSetupBanner } from "../claude-setup-banner";
-import { ProblemCard } from "../problem-card";
-import { StudyWorkspaceView } from "../study-workspace-view";
 import type {
   ChatMessageRecord,
   ChatSessionRecord,
@@ -11,6 +8,9 @@ import type {
   ProblemWithAttempts,
   StudyUnitView,
 } from "../../lib/types";
+import { ClaudeSetupBanner } from "../claude-setup-banner";
+import { ProblemCard } from "../problem-card";
+import { StudyWorkspaceView } from "../study-workspace-view";
 
 describe("ClaudeSetupBanner", () => {
   it("renders streamlined login and API key fallback when unauthenticated", async () => {
@@ -198,10 +198,15 @@ describe("StudyWorkspaceView", () => {
       unit_index: 0,
       title: "부분적분법",
       active_revision_number: 2,
-      content_markdown: "# 부분적분법 (직관 보강)\n\n$$\\int u\\,dv = uv - \\int v\\,du$$\n\n:::problem{id=\"prob-1\"}\n:::",
+      content_markdown:
+        '# 부분적분법 (직관 보강)\n\n$$\\int u\\,dv = uv - \\int v\\,du$$\n\n:::problem{id="prob-1"}\n:::',
       revisions: [
         { revision_number: 1, change_summary: "초기 생성", content_markdown: "# 초기" },
-        { revision_number: 2, change_summary: "직관 보강", content_markdown: "# 부분적분법 (직관 보강)" },
+        {
+          revision_number: 2,
+          change_summary: "직관 보강",
+          content_markdown: "# 부분적분법 (직관 보강)",
+        },
       ],
     },
   ];

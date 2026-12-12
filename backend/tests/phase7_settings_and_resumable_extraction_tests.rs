@@ -3,15 +3,15 @@ use cheatsheet_backend::agent_runtime::{
     AgentCompletion, AgentInvocation, AgentRuntime, AgentStreamEvent,
 };
 use cheatsheet_backend::db::{
-    ensure_default_user, get_user_settings, init_db, update_user_settings, UserSettings,
+    UserSettings, ensure_default_user, get_user_settings, init_db, update_user_settings,
 };
 use cheatsheet_backend::textbooks::{
     extract_textbook_parallel, list_textbook_sections, register_uploaded_textbook,
 };
 use serde_json::json;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::mpsc;
 
 struct FailOnceOnLastChunkRuntime {
@@ -65,8 +65,9 @@ impl AgentRuntime for FailOnceOnLastChunkRuntime {
 
 #[tokio::test]
 async fn persists_and_updates_full_user_settings() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string()
+    });
     let pool = init_db(&db_url).await.unwrap();
     let user = ensure_default_user(&pool).await.unwrap();
 
@@ -122,8 +123,9 @@ async fn persists_and_updates_full_user_settings() {
 
 #[tokio::test]
 async fn resumes_interrupted_extraction_skipping_already_checkpointed_chunks() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string()
+    });
     let pool = init_db(&db_url).await.unwrap();
     let user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();
@@ -152,37 +154,24 @@ async fn resumes_interrupted_extraction_skipping_already_checkpointed_chunks() {
         fail_on_third: AtomicUsize::new(0),
     });
 
-    let first_attempt = extract_textbook_parallel(
-        &pool,
-        temp.path(),
-        &skills_dir,
-        runtime.clone(),
-        book.id,
-        2,
-    )
-    .await;
+    let first_attempt =
+        extract_textbook_parallel(&pool, temp.path(), &skills_dir, runtime.clone(), book.id, 2)
+            .await;
     assert!(first_attempt.is_err());
     assert_eq!(runtime.calls.load(Ordering::SeqCst), 3);
 
-    let saved_checkpoints: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM textbook_chunk_results WHERE textbook_id = $1",
-    )
-    .bind(book.id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let saved_checkpoints: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM textbook_chunk_results WHERE textbook_id = $1")
+            .bind(book.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(saved_checkpoints, 2);
 
-    let resumed = extract_textbook_parallel(
-        &pool,
-        temp.path(),
-        &skills_dir,
-        runtime.clone(),
-        book.id,
-        2,
-    )
-    .await
-    .unwrap();
+    let resumed =
+        extract_textbook_parallel(&pool, temp.path(), &skills_dir, runtime.clone(), book.id, 2)
+            .await
+            .unwrap();
 
     assert_eq!(resumed.extraction_status, "completed");
     assert_eq!(

@@ -15,7 +15,11 @@ const REHYPE_KATEX_PLUGINS: NonNullable<Parameters<typeof ReactMarkdown>[0]["reh
   [rehypeKatex, { strict: false }],
 ];
 
-export function MathMarkdown({ markdown, compact = false, className }: MathMarkdownProps): ReactElement {
+export function MathMarkdown({
+  markdown,
+  compact = false,
+  className,
+}: MathMarkdownProps): ReactElement {
   return (
     <div className={cn("markdown-body", compact ? "markdown-compact" : "", className)}>
       <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={REHYPE_KATEX_PLUGINS}>

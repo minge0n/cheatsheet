@@ -1,17 +1,17 @@
 use crate::agent_runtime::{AgentInvocation, AgentPromptInput, AgentRuntime, ImageAttachment};
 use crate::db::get_user_settings;
 use crate::exam_scopes::{
-    dispatch_unit_plans_subagents, finalize_scope_generation_data, get_exam_scope,
-    inspect_scope_syllabus_data, spawn_background_scope_generation, PlannedStudyUnitSpec,
+    PlannedStudyUnitSpec, dispatch_unit_plans_subagents, finalize_scope_generation_data,
+    get_exam_scope, inspect_scope_syllabus_data, spawn_background_scope_generation,
 };
-use crate::problem_bank::{synthesize_problems_into_bank, SynthesizeProblemsInput};
-use crate::scratchpad::{get_or_create_scratchpad, patch_scratchpad_section, ScratchpadScope};
-use crate::skills::{compose_system_prompt, load_skill, OutputLanguage, PromptLanguageContract};
+use crate::problem_bank::{SynthesizeProblemsInput, synthesize_problems_into_bank};
+use crate::scratchpad::{ScratchpadScope, get_or_create_scratchpad, patch_scratchpad_section};
+use crate::skills::{OutputLanguage, PromptLanguageContract, compose_system_prompt, load_skill};
 use crate::textbooks::{
-    dispatch_pdf_slices_subagents, inspect_raw_pdf_pages_data, patch_textbook_outline_data,
-    PdfSliceSpec, SectionOutlinePatch,
+    PdfSliceSpec, SectionOutlinePatch, dispatch_pdf_slices_subagents, inspect_raw_pdf_pages_data,
+    patch_textbook_outline_data,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::{PgPool, Row};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -349,11 +349,13 @@ async fn save_unit_revision_in_db(
     .execute(&mut *tx)
     .await?;
 
-    sqlx::query("UPDATE study_units SET active_revision_number = $2, updated_at = NOW() WHERE id = $1")
-        .bind(unit_id)
-        .bind(next_rev)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE study_units SET active_revision_number = $2, updated_at = NOW() WHERE id = $1",
+    )
+    .bind(unit_id)
+    .bind(next_rev)
+    .execute(&mut *tx)
+    .await?;
 
     tx.commit().await?;
 
@@ -444,7 +446,10 @@ async fn execute_tool_call(
                 .get("title")
                 .and_then(Value::as_str)
                 .unwrap_or("Interactive Widget");
-            Ok((format!("Rendered interactive UI widget: {title}"), Vec::new()))
+            Ok((
+                format!("Rendered interactive UI widget: {title}"),
+                Vec::new(),
+            ))
         }
         "create_study_unit_revision" => {
             let unit_id = Uuid::parse_str(
@@ -461,7 +466,8 @@ async fn execute_tool_call(
                 .and_then(Value::as_str)
                 .ok_or_else(|| anyhow::anyhow!("missing content_markdown"))?;
 
-            let res = save_unit_revision_in_db(&ctx.pool, unit_id, change_summary, raw_markdown).await?;
+            let res =
+                save_unit_revision_in_db(&ctx.pool, unit_id, change_summary, raw_markdown).await?;
             Ok((res.to_string(), Vec::new()))
         }
         "dispatch_note_revision_subagent" => {
@@ -728,7 +734,8 @@ async fn execute_tool_call(
             )?;
             let updates_val = args.get("updates").cloned().unwrap_or_else(|| json!([]));
             let updates: Vec<SectionOutlinePatch> = serde_json::from_value(updates_val)?;
-            let res = patch_textbook_outline_data(&ctx.pool, &storage_dir, textbook_id, updates).await?;
+            let res =
+                patch_textbook_outline_data(&ctx.pool, &storage_dir, textbook_id, updates).await?;
             Ok((res.to_string(), Vec::new()))
         }
         "start_study_material_generation" => {
@@ -819,14 +826,9 @@ async fn execute_tool_call(
                 .ok_or_else(|| anyhow::anyhow!("missing unit_plans"))?;
             let plans: Vec<PlannedStudyUnitSpec> = serde_json::from_value(plans_val)?;
 
-            let digest = dispatch_unit_plans_subagents(
-                &ctx.pool,
-                &skills_dir,
-                runtime,
-                scope_id,
-                plans,
-            )
-            .await?;
+            let digest =
+                dispatch_unit_plans_subagents(&ctx.pool, &skills_dir, runtime, scope_id, plans)
+                    .await?;
             Ok((digest.to_string(), Vec::new()))
         }
         "finalize_exam_scope_generation" => {
@@ -881,7 +883,10 @@ pub async fn handle_mcp_jsonrpc(ctx: &McpContext, request: Value) -> Option<Valu
         "tools/call" => {
             let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
             let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
 
             match execute_tool_call(ctx, tool_name, &args).await {
                 Ok((text, images)) => {

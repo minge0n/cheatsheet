@@ -13,7 +13,10 @@ export type SectionTreeNode = {
 
 export type SectionCheckState = boolean | "indeterminate";
 
-function effectiveParentId(section: TextbookSectionRecord, byId: Map<string, TextbookSectionRecord>): string | null {
+function effectiveParentId(
+  section: TextbookSectionRecord,
+  byId: Map<string, TextbookSectionRecord>
+): string | null {
   const parentId = section.parent_section_id;
   if (parentId === null || parentId === section.id || !byId.has(parentId)) {
     return null;
@@ -23,7 +26,9 @@ function effectiveParentId(section: TextbookSectionRecord, byId: Map<string, Tex
 }
 
 export function createSectionHierarchy(sections: Array<TextbookSectionRecord>): SectionHierarchy {
-  const byId = new Map(sections.map((section): [string, TextbookSectionRecord] => [section.id, section]));
+  const byId = new Map(
+    sections.map((section): [string, TextbookSectionRecord] => [section.id, section])
+  );
   const childrenOf = new Map<string | null, Array<TextbookSectionRecord>>();
   const ordered = [...sections].sort((a, b) => a.section_index - b.section_index);
   for (const section of ordered) {
@@ -39,7 +44,10 @@ export function createSectionHierarchy(sections: Array<TextbookSectionRecord>): 
   return { byId, childrenOf };
 }
 
-function childrenOf(hierarchy: SectionHierarchy, parentId: string | null): Array<TextbookSectionRecord> {
+function childrenOf(
+  hierarchy: SectionHierarchy,
+  parentId: string | null
+): Array<TextbookSectionRecord> {
   return hierarchy.childrenOf.get(parentId) ?? [];
 }
 
@@ -122,7 +130,10 @@ export function toggleSectionSelection(
   return next;
 }
 
-export function selectedSourceSectionIds(hierarchy: SectionHierarchy, picked: ReadonlySet<string>): Array<string> {
+export function selectedSourceSectionIds(
+  hierarchy: SectionHierarchy,
+  picked: ReadonlySet<string>
+): Array<string> {
   const result: Array<string> = [];
   const visited = new Set<string>();
 
@@ -148,7 +159,10 @@ export function selectedSourceSectionIds(hierarchy: SectionHierarchy, picked: Re
   return result;
 }
 
-export function buildSectionTree(hierarchy: SectionHierarchy, includeAuxiliary: boolean): Array<SectionTreeNode> {
+export function buildSectionTree(
+  hierarchy: SectionHierarchy,
+  includeAuxiliary: boolean
+): Array<SectionTreeNode> {
   const visited = new Set<string>();
 
   function collect(parentId: string | null, level: number): Array<SectionTreeNode> {

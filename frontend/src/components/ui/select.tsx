@@ -69,10 +69,7 @@ export function SelectContent({
           <ChevronUp className="size-4" aria-hidden="true" />
         </ScrollUpButton>
         <Viewport
-          className={cn(
-            "p-1",
-            popper ? "w-full min-w-[var(--radix-select-trigger-width)]" : ""
-          )}
+          className={cn("p-1", popper ? "w-full min-w-[var(--radix-select-trigger-width)]" : "")}
         >
           {children}
         </Viewport>

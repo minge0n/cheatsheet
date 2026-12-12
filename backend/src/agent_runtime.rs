@@ -1,7 +1,7 @@
 use anyhow::Context;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
@@ -176,7 +176,10 @@ pub fn parse_stream_json_line(line: &str) -> anyhow::Result<Vec<AgentStreamEvent
             }
         }
         Some("assistant") => {
-            if let Some(blocks) = payload.pointer("/message/content").and_then(Value::as_array) {
+            if let Some(blocks) = payload
+                .pointer("/message/content")
+                .and_then(Value::as_array)
+            {
                 for block in blocks {
                     if block.get("type").and_then(Value::as_str) == Some("tool_use") {
                         let name = block.get("name").and_then(Value::as_str).unwrap_or("");
@@ -342,7 +345,10 @@ impl AgentRuntime for ClaudeCliRuntime {
 
         if let Some(write_err) = stdin_write_err {
             if !stderr_text.trim().is_empty() {
-                anyhow::bail!("claude CLI exited early: {} ({write_err})", stderr_text.trim());
+                anyhow::bail!(
+                    "claude CLI exited early: {} ({write_err})",
+                    stderr_text.trim()
+                );
             }
             return Err(write_err.into());
         }

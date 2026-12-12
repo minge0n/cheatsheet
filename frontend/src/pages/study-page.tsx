@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { type ReactElement, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { ErrorNotice } from "../components/page-shell";
 import { ProblemSynthesizerDialog } from "../components/problem-synthesizer-dialog";
@@ -35,7 +35,7 @@ export function StudyPage({
   resolvedTheme: ResolvedTheme;
 }): ReactElement {
   const params = useParams();
-  const scopeId = params["scopeId"] === undefined ? "" : params["scopeId"];
+  const scopeId = params.scopeId === undefined ? "" : params.scopeId;
   const [scope, setScope] = useState<ExamScopeRecord | null>(null);
   const [units, setUnits] = useState<Array<StudyUnitView>>([]);
   const [problems, setProblems] = useState<Array<ProblemWithAttempts>>([]);
@@ -111,7 +111,10 @@ export function StudyPage({
     return created.id;
   }
 
-  async function handleSendMessage(content: string, selection: SelectionContext | null): Promise<void> {
+  async function handleSendMessage(
+    content: string,
+    selection: SelectionContext | null
+  ): Promise<void> {
     const sessionId =
       activeSessionId !== null ? activeSessionId : await createSession(t(locale, "newChatSession"));
     setMessages((prev) => [
@@ -192,7 +195,11 @@ export function StudyPage({
     <div className="relative flex h-full flex-col">
       {error !== null ? (
         <div className="absolute top-3 left-1/2 z-40 w-full max-w-lg -translate-x-1/2 px-4">
-          <button type="button" onClick={() => setError(null)} className="w-full cursor-pointer text-left">
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="w-full cursor-pointer text-left"
+          >
             <ErrorNotice message={error} />
           </button>
         </div>

@@ -1,7 +1,7 @@
 use cheatsheet_backend::agent_runtime::ClaudeCliRuntime;
 use cheatsheet_backend::claude_auth::ClaudeAuthManager;
 use cheatsheet_backend::db::{ensure_default_user, init_db};
-use cheatsheet_backend::server::{build_router, AppState};
+use cheatsheet_backend::server::{AppState, build_router};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -18,16 +18,15 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
-    let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string());
+    let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string()
+    });
     let bind_addr =
         std::env::var("BACKEND_BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
-    let storage_dir = PathBuf::from(
-        std::env::var("STORAGE_DIR").unwrap_or_else(|_| "./storage".to_string()),
-    );
-    let skills_dir = PathBuf::from(
-        std::env::var("SKILLS_DIR").unwrap_or_else(|_| "./skills".to_string()),
-    );
+    let storage_dir =
+        PathBuf::from(std::env::var("STORAGE_DIR").unwrap_or_else(|_| "./storage".to_string()));
+    let skills_dir =
+        PathBuf::from(std::env::var("SKILLS_DIR").unwrap_or_else(|_| "./skills".to_string()));
     let claude_bin = std::env::var("CLAUDE_BIN").unwrap_or_else(|_| "claude".to_string());
     let claude_config_dir = std::env::var("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
@@ -42,10 +41,7 @@ async fn main() -> anyhow::Result<()> {
     let pool = init_db(&database_url).await?;
     let default_user = ensure_default_user(&pool).await?;
 
-    let port = bind_addr
-        .rsplit_once(':')
-        .map(|(_, p)| p)
-        .unwrap_or("8080");
+    let port = bind_addr.rsplit_once(':').map(|(_, p)| p).unwrap_or("8080");
     let mcp_self_url = format!("http://127.0.0.1:{port}/api/mcp");
 
     let claude_cli = ClaudeCliRuntime::new(claude_bin).with_config_dir(claude_config_dir);

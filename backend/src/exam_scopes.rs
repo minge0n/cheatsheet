@@ -1,10 +1,10 @@
 use crate::agent_runtime::{AgentInvocation, AgentPromptInput, AgentRuntime};
 use crate::db::get_user_settings;
-use crate::scratchpad::{get_or_create_scratchpad, ScratchpadScope};
-use crate::skills::{compose_system_prompt, load_skill, OutputLanguage, PromptLanguageContract};
+use crate::scratchpad::{ScratchpadScope, get_or_create_scratchpad};
+use crate::skills::{OutputLanguage, PromptLanguageContract, compose_system_prompt, load_skill};
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::{PgPool, Row};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -120,7 +120,10 @@ struct UnitBlueprint {
     problems: Vec<ScopeProblemSummary>,
 }
 
-async fn map_scope_row(pool: &PgPool, row: &sqlx::postgres::PgRow) -> anyhow::Result<ExamScopeRecord> {
+async fn map_scope_row(
+    pool: &PgPool,
+    row: &sqlx::postgres::PgRow,
+) -> anyhow::Result<ExamScopeRecord> {
     let scope_id: Uuid = row.try_get("id")?;
     let onboarding_session_id: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM chat_sessions WHERE exam_scope_id = $1 AND session_kind = 'onboarding' ORDER BY created_at ASC LIMIT 1",
@@ -150,7 +153,11 @@ pub async fn create_exam_scope(
     user_id: Uuid,
     input: CreateExamScopeInput,
 ) -> anyhow::Result<ExamScopeRecord> {
-    let lang = if input.output_language == "en" { "en" } else { "ko" };
+    let lang = if input.output_language == "en" {
+        "en"
+    } else {
+        "ko"
+    };
     let scope_id = Uuid::new_v4();
 
     let mut tx = pool.begin().await?;
@@ -213,7 +220,8 @@ pub async fn create_exam_scope(
 
     tx.commit().await?;
 
-    let _ = get_or_create_scratchpad(pool, user_id, ScratchpadScope::ExamScope, Some(scope_id)).await?;
+    let _ =
+        get_or_create_scratchpad(pool, user_id, ScratchpadScope::ExamScope, Some(scope_id)).await?;
 
     get_exam_scope(pool, scope_id).await
 }
@@ -362,7 +370,10 @@ async fn fetch_selected_section_rows(
     Ok(out)
 }
 
-fn format_section_rows_context(rows: &[SelectedSectionRow], max_chars_per_section: usize) -> String {
+fn format_section_rows_context(
+    rows: &[SelectedSectionRow],
+    max_chars_per_section: usize,
+) -> String {
     let mut summary = String::new();
     for row in rows {
         summary.push_str(&format!(
@@ -442,7 +453,8 @@ pub async fn advance_onboarding_chat(
     }
 
     let source_ctx = load_scope_source_context(pool, exam_scope_id).await?;
-    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let user_pad =
+        get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
     let exam_pad = get_or_create_scratchpad(
         pool,
         scope.user_id,
@@ -600,7 +612,9 @@ fn build_unit_blueprints(
             if let Some(sid) = r.section_id {
                 section_to_blueprint.insert(sid, b_idx);
             }
-            textbook_to_first_blueprint.entry(r.textbook_id).or_insert(b_idx);
+            textbook_to_first_blueprint
+                .entry(r.textbook_id)
+                .or_insert(b_idx);
         }
         let fallback_title = rows
             .first()
@@ -761,7 +775,8 @@ async fn generate_study_materials_inner(
     .execute(pool)
     .await?;
 
-    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let user_pad =
+        get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
     let exam_pad = get_or_create_scratchpad(
         pool,
         scope.user_id,
@@ -1178,7 +1193,8 @@ pub async fn inspect_scope_syllabus_data(
         }));
     }
 
-    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let user_pad =
+        get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
     let exam_pad = get_or_create_scratchpad(
         pool,
         scope.user_id,
@@ -1267,7 +1283,8 @@ pub async fn dispatch_unit_plans_subagents(
     .execute(pool)
     .await?;
 
-    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let user_pad =
+        get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
     let exam_pad = get_or_create_scratchpad(
         pool,
         scope.user_id,
@@ -1468,12 +1485,14 @@ pub async fn dispatch_unit_plans_subagents(
         .await?;
 
         for pid in &assigned_probs {
-            sqlx::query("UPDATE problems SET study_unit_id = $2 WHERE id = $1 AND exam_scope_id = $3")
-                .bind(*pid)
-                .bind(unit_id)
-                .bind(exam_scope_id)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "UPDATE problems SET study_unit_id = $2 WHERE id = $1 AND exam_scope_id = $3",
+            )
+            .bind(*pid)
+            .bind(unit_id)
+            .bind(exam_scope_id)
+            .execute(&mut *tx)
+            .await?;
         }
 
         sqlx::query(
@@ -1620,7 +1639,8 @@ pub async fn orchestrate_study_materials_generation(
         .map(|s| s.context_window_tokens as u32)
         .or(Some(800_000));
 
-    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let user_pad =
+        get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
     let exam_pad = get_or_create_scratchpad(
         pool,
         scope.user_id,

@@ -1,12 +1,12 @@
 use crate::agent_runtime::{AgentInvocation, AgentPromptInput, AgentRuntime, ImageAttachment};
 use crate::db::get_user_settings;
 use crate::exam_scopes::get_exam_scope;
-use crate::scratchpad::{get_or_create_scratchpad, patch_scratchpad_section, ScratchpadScope};
-use crate::skills::{compose_system_prompt, load_skill, OutputLanguage, PromptLanguageContract};
+use crate::scratchpad::{ScratchpadScope, get_or_create_scratchpad, patch_scratchpad_section};
+use crate::skills::{OutputLanguage, PromptLanguageContract, compose_system_prompt, load_skill};
 use crate::study::{create_study_chat_session, list_chat_sessions};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::{PgPool, Row};
 use std::path::Path;
 use std::sync::Arc;
@@ -121,7 +121,9 @@ pub async fn submit_problem_attempt_and_grade(
         if let Some(first) = existing.first() {
             first.id
         } else {
-            create_study_chat_session(pool, user_id, sid, "AI Grading & Tutor").await?.id
+            create_study_chat_session(pool, user_id, sid, "AI Grading & Tutor")
+                .await?
+                .id
         }
     } else {
         let fallback_scope = sqlx::query_scalar::<_, Uuid>(
@@ -155,7 +157,8 @@ pub async fn submit_problem_attempt_and_grade(
         tokio::fs::create_dir_all(&attempt_dir).await?;
     }
 
-    let mut saved_images: Vec<(Uuid, i32, String, String, String)> = Vec::with_capacity(images.len());
+    let mut saved_images: Vec<(Uuid, i32, String, String, String)> =
+        Vec::with_capacity(images.len());
     let mut attachments: Vec<ImageAttachment> = Vec::with_capacity(images.len());
 
     for (idx, img) in images.iter().enumerate() {
@@ -186,9 +189,7 @@ pub async fn submit_problem_attempt_and_grade(
     let grader_skill = load_skill(skills_dir, "solution-grader")?;
     let user_pad = get_or_create_scratchpad(pool, user_id, ScratchpadScope::User, None).await?;
     let exam_pad = if let Some(sid) = resolved_scope_id {
-        Some(
-            get_or_create_scratchpad(pool, user_id, ScratchpadScope::ExamScope, Some(sid)).await?,
-        )
+        Some(get_or_create_scratchpad(pool, user_id, ScratchpadScope::ExamScope, Some(sid)).await?)
     } else {
         None
     };
@@ -384,7 +385,9 @@ pub async fn submit_problem_attempt_and_grade(
 
     if !graded.weak_concepts.is_empty() {
         if let Some(sid) = resolved_scope_id {
-            let existing = get_or_create_scratchpad(pool, user_id, ScratchpadScope::ExamScope, Some(sid)).await?;
+            let existing =
+                get_or_create_scratchpad(pool, user_id, ScratchpadScope::ExamScope, Some(sid))
+                    .await?;
             let bullets: String = graded
                 .weak_concepts
                 .iter()

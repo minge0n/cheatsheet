@@ -1,25 +1,27 @@
 use crate::agent_runtime::{AgentRuntime, ClaudeCliRuntime};
 use crate::claude_auth::ClaudeAuthManager;
-use crate::db::{get_user_settings, update_user_preferences, update_user_settings, UserProfile, UserSettings};
+use crate::db::{
+    UserProfile, UserSettings, get_user_settings, update_user_preferences, update_user_settings,
+};
 use crate::exam_scopes::{
-    advance_onboarding_chat, create_exam_scope, get_exam_scope, list_exam_scopes,
-    spawn_background_scope_generation, CreateExamScopeInput,
+    CreateExamScopeInput, advance_onboarding_chat, create_exam_scope, get_exam_scope,
+    list_exam_scopes, spawn_background_scope_generation,
 };
 use crate::grading::{
-    list_problem_attempts, submit_problem_attempt_and_grade, ProblemAttemptView,
-    UploadedSolutionImage,
+    ProblemAttemptView, UploadedSolutionImage, list_problem_attempts,
+    submit_problem_attempt_and_grade,
 };
-use crate::mcp::{handle_mcp_jsonrpc, McpContext};
+use crate::mcp::{McpContext, handle_mcp_jsonrpc};
 use crate::problem_bank::{
-    list_problem_bank_paginated, list_problems, synthesize_problems_into_bank, ProblemBankFilter,
-    ProblemView, SynthesizeProblemsInput,
+    ProblemBankFilter, ProblemView, SynthesizeProblemsInput, list_problem_bank_paginated,
+    list_problems, synthesize_problems_into_bank,
 };
 use crate::scratchpad::{
-    get_or_create_scratchpad, replace_scratchpad, ScratchpadError, ScratchpadScope,
+    ScratchpadError, ScratchpadScope, get_or_create_scratchpad, replace_scratchpad,
 };
 use crate::study::{
-    create_study_chat_session, list_chat_messages, list_chat_sessions, list_study_units,
-    send_study_chat_message, switch_study_unit_revision, SelectionContext,
+    SelectionContext, create_study_chat_session, list_chat_messages, list_chat_sessions,
+    list_study_units, send_study_chat_message, switch_study_unit_revision,
 };
 use crate::textbooks::{
     delete_textbook, list_textbook_sections, list_textbooks, orchestrate_textbook_extraction,
@@ -33,7 +35,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use futures::stream::Stream;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::{PgPool, Row};
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -194,7 +196,9 @@ async fn get_claude_status(State(state): State<AppState>) -> Json<Value> {
 
 async fn post_claude_login(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let attempt = state.claude_auth.start_oauth_login().await?;
-    Ok(Json(serde_json::to_value(attempt).map_err(anyhow::Error::from)?))
+    Ok(Json(
+        serde_json::to_value(attempt).map_err(anyhow::Error::from)?,
+    ))
 }
 
 async fn post_claude_login_code(
@@ -207,13 +211,17 @@ async fn post_claude_login_code(
         .submit_oauth_code(&body.code, api_key.as_deref())
         .await
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
-    Ok(Json(serde_json::to_value(status).map_err(anyhow::Error::from)?))
+    Ok(Json(
+        serde_json::to_value(status).map_err(anyhow::Error::from)?,
+    ))
 }
 
 async fn post_claude_logout(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     state.claude_cli.set_api_key(None).await;
     let status = state.claude_auth.logout(None).await?;
-    Ok(Json(serde_json::to_value(status).map_err(anyhow::Error::from)?))
+    Ok(Json(
+        serde_json::to_value(status).map_err(anyhow::Error::from)?,
+    ))
 }
 
 async fn post_claude_api_key(
@@ -227,12 +235,11 @@ async fn post_claude_api_key(
 }
 
 async fn get_user_handler(State(state): State<AppState>) -> Result<Json<UserProfile>, ApiError> {
-    let row = sqlx::query(
-        "SELECT id, handle, display_name, ui_locale, theme FROM users WHERE id = $1",
-    )
-    .bind(state.default_user.id)
-    .fetch_one(&state.pool)
-    .await?;
+    let row =
+        sqlx::query("SELECT id, handle, display_name, ui_locale, theme FROM users WHERE id = $1")
+            .bind(state.default_user.id)
+            .fetch_one(&state.pool)
+            .await?;
 
     Ok(Json(UserProfile {
         id: row.try_get("id")?,
@@ -257,7 +264,9 @@ async fn put_user_preferences_handler(
     Ok(Json(updated))
 }
 
-async fn get_settings_handler(State(state): State<AppState>) -> Result<Json<UserSettings>, ApiError> {
+async fn get_settings_handler(
+    State(state): State<AppState>,
+) -> Result<Json<UserSettings>, ApiError> {
     let settings = get_user_settings(&state.pool, state.default_user.id).await?;
     Ok(Json(settings))
 }
@@ -294,7 +303,9 @@ async fn get_user_scratchpad(State(state): State<AppState>) -> Result<Json<Value
         None,
     )
     .await?;
-    Ok(Json(serde_json::to_value(pad).map_err(anyhow::Error::from)?))
+    Ok(Json(
+        serde_json::to_value(pad).map_err(anyhow::Error::from)?,
+    ))
 }
 
 async fn put_user_scratchpad(
@@ -308,9 +319,13 @@ async fn put_user_scratchpad(
         None,
     )
     .await?;
-    let updated =
-        replace_scratchpad(&state.pool, pad.id, req.expected_version, &req.content_markdown)
-            .await?;
+    let updated = replace_scratchpad(
+        &state.pool,
+        pad.id,
+        req.expected_version,
+        &req.content_markdown,
+    )
+    .await?;
     Ok(Json(
         serde_json::to_value(updated).map_err(anyhow::Error::from)?,
     ))
@@ -327,7 +342,9 @@ async fn get_exam_scratchpad(
         Some(scope_id),
     )
     .await?;
-    Ok(Json(serde_json::to_value(pad).map_err(anyhow::Error::from)?))
+    Ok(Json(
+        serde_json::to_value(pad).map_err(anyhow::Error::from)?,
+    ))
 }
 
 async fn put_exam_scratchpad(
@@ -342,9 +359,13 @@ async fn put_exam_scratchpad(
         Some(scope_id),
     )
     .await?;
-    let updated =
-        replace_scratchpad(&state.pool, pad.id, req.expected_version, &req.content_markdown)
-            .await?;
+    let updated = replace_scratchpad(
+        &state.pool,
+        pad.id,
+        req.expected_version,
+        &req.content_markdown,
+    )
+    .await?;
     Ok(Json(
         serde_json::to_value(updated).map_err(anyhow::Error::from)?,
     ))
@@ -352,7 +373,9 @@ async fn put_exam_scratchpad(
 
 async fn get_textbooks_handler(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let books = list_textbooks(&state.pool, state.default_user.id).await?;
-    Ok(Json(serde_json::to_value(books).map_err(anyhow::Error::from)?))
+    Ok(Json(
+        serde_json::to_value(books).map_err(anyhow::Error::from)?,
+    ))
 }
 
 async fn post_textbooks_handler(
@@ -362,7 +385,9 @@ async fn post_textbooks_handler(
     let mut title = String::new();
     let mut filename = String::from("uploaded.md");
     let temp_upload_dir = state.storage_dir.join("uploads_tmp");
-    tokio::fs::create_dir_all(&temp_upload_dir).await.map_err(ApiError::internal)?;
+    tokio::fs::create_dir_all(&temp_upload_dir)
+        .await
+        .map_err(ApiError::internal)?;
     let temp_file_path = temp_upload_dir.join(format!("{}.part", Uuid::new_v4()));
     let mut has_file = false;
 
@@ -488,11 +513,17 @@ async fn post_retry_textbook_extract_handler(
         )
         .await
         {
-            tracing::error!("textbook retry extraction failed for {}: {}", textbook_id, err);
+            tracing::error!(
+                "textbook retry extraction failed for {}: {}",
+                textbook_id,
+                err
+            );
         }
     });
 
-    Ok(Json(json!({ "restarted": true, "reset": query.reset, "textbook_id": textbook_id })))
+    Ok(Json(
+        json!({ "restarted": true, "reset": query.reset, "textbook_id": textbook_id }),
+    ))
 }
 
 async fn post_reconsolidate_textbook_handler(
@@ -728,7 +759,9 @@ async fn get_chat_messages_handler(
     AxumPath(session_id): AxumPath<Uuid>,
 ) -> Result<Json<Value>, ApiError> {
     let msgs = list_chat_messages(&state.pool, session_id).await?;
-    Ok(Json(serde_json::to_value(msgs).map_err(anyhow::Error::from)?))
+    Ok(Json(
+        serde_json::to_value(msgs).map_err(anyhow::Error::from)?,
+    ))
 }
 
 async fn post_chat_message_handler(
@@ -797,7 +830,7 @@ async fn get_problem_bank_handler(
     let total_pages = if total <= 0 {
         1
     } else {
-        ((total as usize) + page_size - 1) / page_size
+        (total as usize).div_ceil(page_size)
     };
 
     Ok(Json(json!({
@@ -984,12 +1017,18 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/api/system/claude/status", get(get_claude_status))
         .route("/api/system/claude/login", post(post_claude_login))
-        .route("/api/system/claude/login/code", post(post_claude_login_code))
+        .route(
+            "/api/system/claude/login/code",
+            post(post_claude_login_code),
+        )
         .route("/api/system/claude/logout", post(post_claude_logout))
         .route("/api/system/claude/api-key", post(post_claude_api_key))
         .route("/api/user", get(get_user_handler))
         .route("/api/user/preferences", put(put_user_preferences_handler))
-        .route("/api/settings", get(get_settings_handler).put(put_settings_handler))
+        .route(
+            "/api/settings",
+            get(get_settings_handler).put(put_settings_handler),
+        )
         .route("/api/mcp", post(post_mcp_handler))
         .route(
             "/api/scratchpads/user",

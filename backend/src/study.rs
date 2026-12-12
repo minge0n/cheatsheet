@@ -1,8 +1,8 @@
 use crate::agent_runtime::{AgentInvocation, AgentPromptInput, AgentRuntime};
 use crate::db::get_user_settings;
 use crate::exam_scopes::get_exam_scope;
-use crate::scratchpad::{get_or_create_scratchpad, ScratchpadScope};
-use crate::skills::{compose_system_prompt, load_skill, OutputLanguage, PromptLanguageContract};
+use crate::scratchpad::{ScratchpadScope, get_or_create_scratchpad};
+use crate::skills::{OutputLanguage, PromptLanguageContract, compose_system_prompt, load_skill};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{PgPool, Row};
@@ -54,7 +54,10 @@ pub struct ChatMessageRecord {
     pub related_problem_id: Option<Uuid>,
 }
 
-async fn build_unit_view(pool: &PgPool, row: &sqlx::postgres::PgRow) -> anyhow::Result<StudyUnitView> {
+async fn build_unit_view(
+    pool: &PgPool,
+    row: &sqlx::postgres::PgRow,
+) -> anyhow::Result<StudyUnitView> {
     let unit_id: Uuid = row.try_get("id")?;
     let active_rev: i32 = row.try_get("active_revision_number")?;
     let rev_rows = sqlx::query(
@@ -95,7 +98,10 @@ async fn build_unit_view(pool: &PgPool, row: &sqlx::postgres::PgRow) -> anyhow::
     })
 }
 
-pub async fn list_study_units(pool: &PgPool, exam_scope_id: Uuid) -> anyhow::Result<Vec<StudyUnitView>> {
+pub async fn list_study_units(
+    pool: &PgPool,
+    exam_scope_id: Uuid,
+) -> anyhow::Result<Vec<StudyUnitView>> {
     let rows = sqlx::query(
         "SELECT id, exam_scope_id, unit_index, title, active_revision_number FROM study_units WHERE exam_scope_id = $1 ORDER BY unit_index ASC",
     )
@@ -259,10 +265,7 @@ pub async fn send_study_chat_message(
     let exam_scope_id: Uuid = session_row.try_get("exam_scope_id")?;
     let scope = get_exam_scope(pool, exam_scope_id).await?;
 
-    let selection_json = selection
-        .as_ref()
-        .map(serde_json::to_value)
-        .transpose()?;
+    let selection_json = selection.as_ref().map(serde_json::to_value).transpose()?;
     let related_problem_id = selection.as_ref().and_then(|s| s.problem_id);
 
     sqlx::query(
@@ -302,7 +305,8 @@ pub async fn send_study_chat_message(
         conv.push_str(&format!("[{}]: {}\n\n", msg.role, msg.content_markdown));
     }
 
-    let user_pad = get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
+    let user_pad =
+        get_or_create_scratchpad(pool, scope.user_id, ScratchpadScope::User, None).await?;
     let exam_pad = get_or_create_scratchpad(
         pool,
         scope.user_id,

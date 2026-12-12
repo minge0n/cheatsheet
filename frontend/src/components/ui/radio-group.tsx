@@ -6,10 +6,7 @@ export function RadioGroup({ className, ...props }: ComponentProps<typeof Root>)
   return <Root className={cn("grid gap-2", className)} {...props} />;
 }
 
-export function RadioGroupItem({
-  className,
-  ...props
-}: ComponentProps<typeof Item>): ReactElement {
+export function RadioGroupItem({ className, ...props }: ComponentProps<typeof Item>): ReactElement {
   return (
     <Item
       className={cn(

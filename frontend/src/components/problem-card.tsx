@@ -12,15 +12,15 @@ import {
   X,
 } from "lucide-react";
 import {
-  useId,
-  useState,
   type ChangeEvent,
   type ClipboardEvent,
   type DragEvent,
   type FormEvent,
   type ReactElement,
+  useId,
+  useState,
 } from "react";
-import { t, type TranslationKey } from "../lib/i18n";
+import { type TranslationKey, t } from "../lib/i18n";
 import type { ProblemAttemptView, ProblemWithAttempts, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
 import { MathMarkdown } from "./math-markdown";
@@ -48,7 +48,10 @@ export type ProblemCardProps = {
 
 type Variant = NonNullable<BadgeProps["variant"]>;
 
-const DIFFICULTY: Record<ProblemWithAttempts["difficulty"], { key: TranslationKey; variant: Variant }> = {
+const DIFFICULTY: Record<
+  ProblemWithAttempts["difficulty"],
+  { key: TranslationKey; variant: Variant }
+> = {
   easy: { key: "difficultyEasy", variant: "success" },
   medium: { key: "difficultyMedium", variant: "secondary" },
   hard: { key: "difficultyHard", variant: "destructive" },
@@ -168,7 +171,11 @@ export function ProblemCard({
     }
     const typed = answerText.trim();
     const composed =
-      selectedChoice === null ? typed : typed.length > 0 ? `${selectedChoice}\n\n${typed}` : selectedChoice;
+      selectedChoice === null
+        ? typed
+        : typed.length > 0
+          ? `${selectedChoice}\n\n${typed}`
+          : selectedChoice;
     setError(null);
     try {
       await onSubmitAttempt({ problemId: problem.id, answerText: composed, photos });
@@ -238,7 +245,7 @@ export function ProblemCard({
 
                   return (
                     <label
-                      key={`${index}-${choice}`}
+                      key={`${problem.id}-${choice}`}
                       htmlFor={itemId}
                       className={cn(
                         "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
@@ -270,7 +277,7 @@ export function ProblemCard({
           <div className="flex flex-col gap-2">
             <input
               id={inputId}
-              data-testid={"solution-photo-input-" + problem.id}
+              data-testid={`solution-photo-input-${problem.id}`}
               type="file"
               multiple
               accept="image/*"
@@ -280,7 +287,7 @@ export function ProblemCard({
             />
             <input
               id={`${inputId}-camera`}
-              data-testid={"solution-camera-input-" + problem.id}
+              data-testid={`solution-camera-input-${problem.id}`}
               type="file"
               accept="image/*"
               capture="environment"
@@ -291,7 +298,7 @@ export function ProblemCard({
             <div className="flex flex-col gap-2 sm:flex-row">
               <label
                 htmlFor={inputId}
-                data-testid={"problem-photo-dropzone-" + problem.id}
+                data-testid={`problem-photo-dropzone-${problem.id}`}
                 onDragEnter={handlePhotoDragOver}
                 onDragOver={handlePhotoDragOver}
                 onDragLeave={handlePhotoDragLeave}
@@ -334,7 +341,9 @@ export function ProblemCard({
                     className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted py-0.5 pr-1 pl-2.5 text-xs"
                   >
                     <span className="min-w-0 max-w-48 truncate">{file.name}</span>
-                    <span className="shrink-0 text-muted-foreground tabular-nums">{formatBytes(file.size)}</span>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">
+                      {formatBytes(file.size)}
+                    </span>
                     <TooltipIconButton
                       label={`${t(locale, "removePhoto")}: ${file.name}`}
                       onClick={() => removePhoto(file)}
@@ -441,7 +450,9 @@ function AttemptView({
 
       {images.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          <h4 className="text-xs font-medium text-muted-foreground">{t(locale, "submittedPhotosTitle")}</h4>
+          <h4 className="text-xs font-medium text-muted-foreground">
+            {t(locale, "submittedPhotosTitle")}
+          </h4>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {images.map((image, index) => (
               <a
@@ -468,14 +479,18 @@ function AttemptView({
 
       {attempt.submitted_answer_markdown.trim().length > 0 ? (
         <div className="flex flex-col gap-1">
-          <h4 className="text-xs font-medium text-muted-foreground">{t(locale, "submittedAnswerTitle")}</h4>
+          <h4 className="text-xs font-medium text-muted-foreground">
+            {t(locale, "submittedAnswerTitle")}
+          </h4>
           <MathMarkdown markdown={attempt.submitted_answer_markdown} compact />
         </div>
       ) : null}
 
       {attempt.transcribed_solution_markdown.trim().length > 0 ? (
         <div className="flex flex-col gap-1">
-          <h4 className="text-xs font-medium text-muted-foreground">{t(locale, "transcribedSolutionTitle")}</h4>
+          <h4 className="text-xs font-medium text-muted-foreground">
+            {t(locale, "transcribedSolutionTitle")}
+          </h4>
           <MathMarkdown
             markdown={attempt.transcribed_solution_markdown}
             compact
@@ -486,7 +501,9 @@ function AttemptView({
 
       {attempt.feedback_markdown.trim().length > 0 ? (
         <div className="flex flex-col gap-1">
-          <h4 className="text-xs font-medium text-muted-foreground">{t(locale, "feedbackTitle")}</h4>
+          <h4 className="text-xs font-medium text-muted-foreground">
+            {t(locale, "feedbackTitle")}
+          </h4>
           <MathMarkdown markdown={attempt.feedback_markdown} compact />
         </div>
       ) : null}

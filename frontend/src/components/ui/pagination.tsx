@@ -3,12 +3,11 @@ import type { ComponentProps, ReactElement } from "react";
 import { t } from "../../lib/i18n";
 import type { UiLocale } from "../../lib/types";
 import { cn } from "../../lib/utils";
-import { buttonVariants, type ButtonProps } from "./button";
+import { type ButtonProps, buttonVariants } from "./button";
 
 export function Pagination({ className, ...props }: ComponentProps<"nav">): ReactElement {
   return (
     <nav
-      role="navigation"
       data-slot="pagination"
       className={cn("mx-auto flex w-full justify-center", className)}
       {...props}
@@ -17,7 +16,13 @@ export function Pagination({ className, ...props }: ComponentProps<"nav">): Reac
 }
 
 export function PaginationContent({ className, ...props }: ComponentProps<"ul">): ReactElement {
-  return <ul data-slot="pagination-content" className={cn("flex flex-row items-center gap-1", className)} {...props} />;
+  return (
+    <ul
+      data-slot="pagination-content"
+      className={cn("flex flex-row items-center gap-1", className)}
+      {...props}
+    />
+  );
 }
 
 export function PaginationItem(props: ComponentProps<"li">): ReactElement {
@@ -40,7 +45,11 @@ export function PaginationButton({
       aria-current={isActive ? "page" : undefined}
       data-slot="pagination-link"
       data-active={isActive}
-      className={cn(buttonVariants({ variant: isActive ? "outline" : "ghost", size }), "tabular-nums", className)}
+      className={cn(
+        buttonVariants({ variant: isActive ? "outline" : "ghost", size }),
+        "tabular-nums",
+        className
+      )}
       {...props}
     />
   );
@@ -54,7 +63,12 @@ export function PaginationPrevious({
   ...props
 }: Omit<PaginationButtonProps, "children"> & { label: string }): ReactElement {
   return (
-    <PaginationButton aria-label={label} size="default" className={cn("gap-1 px-2.5 sm:pl-2", className)} {...props}>
+    <PaginationButton
+      aria-label={label}
+      size="default"
+      className={cn("gap-1 px-2.5 sm:pl-2", className)}
+      {...props}
+    >
       <ChevronLeft aria-hidden="true" />
       <span className="hidden sm:block">{label}</span>
     </PaginationButton>
@@ -67,7 +81,12 @@ export function PaginationNext({
   ...props
 }: Omit<PaginationButtonProps, "children"> & { label: string }): ReactElement {
   return (
-    <PaginationButton aria-label={label} size="default" className={cn("gap-1 px-2.5 sm:pr-2", className)} {...props}>
+    <PaginationButton
+      aria-label={label}
+      size="default"
+      className={cn("gap-1 px-2.5 sm:pr-2", className)}
+      {...props}
+    >
       <span className="hidden sm:block">{label}</span>
       <ChevronRight aria-hidden="true" />
     </PaginationButton>
@@ -87,7 +106,9 @@ export function PaginationEllipsis({ className, ...props }: ComponentProps<"span
   );
 }
 
-type PageSlot = { kind: "page"; page: number; compactHidden: boolean } | { kind: "ellipsis"; key: string };
+type PageSlot =
+  | { kind: "page"; page: number; compactHidden: boolean }
+  | { kind: "ellipsis"; key: string };
 
 function pageSlots(page: number, totalPages: number): Array<PageSlot> {
   const pages = new Set<number>([1, totalPages, page - 1, page, page + 1]);
@@ -101,14 +122,20 @@ function pageSlots(page: number, totalPages: number): Array<PageSlot> {
     pages.add(totalPages - 2);
     pages.add(totalPages - 3);
   }
-  const sorted = [...pages].filter((value) => value >= 1 && value <= totalPages).sort((a, b) => a - b);
+  const sorted = [...pages]
+    .filter((value) => value >= 1 && value <= totalPages)
+    .sort((a, b) => a - b);
   const slots: Array<PageSlot> = [];
   let previous = 0;
   for (const value of sorted) {
     if (value - previous > 1) {
       slots.push({ kind: "ellipsis", key: `ellipsis-${previous}` });
     }
-    slots.push({ kind: "page", page: value, compactHidden: value !== page && value !== 1 && value !== totalPages });
+    slots.push({
+      kind: "page",
+      page: value,
+      compactHidden: value !== page && value !== 1 && value !== totalPages,
+    });
     previous = value;
   }
 
@@ -123,7 +150,13 @@ export type PaginationBarProps = {
   className?: string;
 };
 
-export function PaginationBar({ locale, page, totalPages, onPageChange, className }: PaginationBarProps): ReactElement {
+export function PaginationBar({
+  locale,
+  page,
+  totalPages,
+  onPageChange,
+  className,
+}: PaginationBarProps): ReactElement {
   return (
     <Pagination aria-label={t(locale, "paginationLabel")} className={className}>
       <PaginationContent>
@@ -140,7 +173,10 @@ export function PaginationBar({ locale, page, totalPages, onPageChange, classNam
               <PaginationEllipsis />
             </PaginationItem>
           ) : (
-            <PaginationItem key={slot.page} className={slot.compactHidden ? "hidden sm:list-item" : undefined}>
+            <PaginationItem
+              key={slot.page}
+              className={slot.compactHidden ? "hidden sm:list-item" : undefined}
+            >
               <PaginationButton
                 isActive={slot.page === page}
                 onClick={() => onPageChange(slot.page)}

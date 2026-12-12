@@ -1,19 +1,20 @@
 use cheatsheet_backend::db::{ensure_default_user, init_db};
-use cheatsheet_backend::mcp::{handle_mcp_jsonrpc, McpContext};
+use cheatsheet_backend::mcp::{McpContext, handle_mcp_jsonrpc};
 use cheatsheet_backend::scratchpad::{
-    get_or_create_scratchpad, patch_scratchpad_section, replace_scratchpad, ScratchpadError,
-    ScratchpadScope,
+    ScratchpadError, ScratchpadScope, get_or_create_scratchpad, patch_scratchpad_section,
+    replace_scratchpad,
 };
 use cheatsheet_backend::skills::{
-    compose_system_prompt, load_skill, OutputLanguage, PromptLanguageContract,
+    OutputLanguage, PromptLanguageContract, compose_system_prompt, load_skill,
 };
 use serde_json::json;
 use std::path::Path;
 use uuid::Uuid;
 
 async fn setup_pool_and_exam_scope() -> (sqlx::PgPool, Uuid, Uuid) {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string()
+    });
     let pool = init_db(&db_url).await.expect("db pool");
     let user = ensure_default_user(&pool).await.expect("default user");
 
@@ -72,8 +73,16 @@ async fn rejects_stale_scratchpad_version_and_patches_markdown_sections_cleanly(
     .await
     .expect("patch section");
     assert_eq!(patched.version, 3);
-    assert!(patched.content_markdown.contains("Eigenvalue characteristic polynomial sign"));
-    assert!(patched.content_markdown.contains("## Mastered\n- Vector addition"));
+    assert!(
+        patched
+            .content_markdown
+            .contains("Eigenvalue characteristic polynomial sign")
+    );
+    assert!(
+        patched
+            .content_markdown
+            .contains("## Mastered\n- Vector addition")
+    );
 }
 
 #[test]
@@ -166,11 +175,10 @@ async fn mcp_server_lists_tools_patches_scratchpad_and_creates_study_unit_revisi
     .await
     .expect("tools/list response");
 
-    let tools = list_resp["result"]["tools"].as_array().expect("tools array");
-    let tool_names: Vec<&str> = tools
-        .iter()
-        .filter_map(|t| t["name"].as_str())
-        .collect();
+    let tools = list_resp["result"]["tools"]
+        .as_array()
+        .expect("tools array");
+    let tool_names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
     assert!(tool_names.contains(&"patch_scratchpad_section"));
     assert!(tool_names.contains(&"render_interactive_ui"));
     assert!(tool_names.contains(&"create_study_unit_revision"));
@@ -196,10 +204,11 @@ async fn mcp_server_lists_tools_patches_scratchpad_and_creates_study_unit_revisi
 
     assert_eq!(rev_resp["result"]["isError"], json!(false));
 
-    let active_rev: i32 = sqlx::query_scalar("SELECT active_revision_number FROM study_units WHERE id = $1")
-        .bind(unit_id)
-        .fetch_one(&pool)
-        .await
-        .expect("query active_revision_number");
+    let active_rev: i32 =
+        sqlx::query_scalar("SELECT active_revision_number FROM study_units WHERE id = $1")
+            .bind(unit_id)
+            .fetch_one(&pool)
+            .await
+            .expect("query active_revision_number");
     assert_eq!(active_rev, 2);
 }

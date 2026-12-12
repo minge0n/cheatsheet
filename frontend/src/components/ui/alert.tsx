@@ -24,7 +24,14 @@ export const alertVariants = cva(
 export type AlertProps = ComponentProps<"div"> & VariantProps<typeof alertVariants>;
 
 export function Alert({ className, variant, role = "alert", ...props }: AlertProps): ReactElement {
-  return <div data-slot="alert" role={role} className={cn(alertVariants({ variant }), className)} {...props} />;
+  return (
+    <div
+      data-slot="alert"
+      role={role}
+      className={cn(alertVariants({ variant }), className)}
+      {...props}
+    />
+  );
 }
 
 export function AlertTitle({ className, ...props }: ComponentProps<"div">): ReactElement {
@@ -41,7 +48,10 @@ export function AlertDescription({ className, ...props }: ComponentProps<"div">)
   return (
     <div
       data-slot="alert-description"
-      className={cn("col-start-2 grid justify-items-start gap-1 text-sm text-pretty [&_p]:leading-relaxed", className)}
+      className={cn(
+        "col-start-2 grid justify-items-start gap-1 text-sm text-pretty [&_p]:leading-relaxed",
+        className
+      )}
       {...props}
     />
   );

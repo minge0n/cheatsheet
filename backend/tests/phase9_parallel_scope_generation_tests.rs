@@ -7,19 +7,19 @@ use cheatsheet_backend::agent_runtime::{
 use cheatsheet_backend::claude_auth::ClaudeAuthManager;
 use cheatsheet_backend::db::{ensure_default_user, init_db};
 use cheatsheet_backend::exam_scopes::{
-    create_exam_scope, generate_study_materials, get_exam_scope, CreateExamScopeInput,
-    ExamScopeSourceInput,
+    CreateExamScopeInput, ExamScopeSourceInput, create_exam_scope, generate_study_materials,
+    get_exam_scope,
 };
 use cheatsheet_backend::problem_bank::list_problems;
-use cheatsheet_backend::server::{build_router, AppState};
+use cheatsheet_backend::server::{AppState, build_router};
 use cheatsheet_backend::study::list_study_units;
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::mpsc;
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -94,8 +94,9 @@ impl AgentRuntime for ParallelChapterGeneratorRuntime {
 
 #[tokio::test]
 async fn generates_multi_chapter_scope_in_parallel_per_chapter_and_survives_async_http_return() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string()
+    });
     let pool = init_db(&db_url).await.unwrap();
     let user = ensure_default_user(&pool).await.unwrap();
     let skills_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills");
@@ -112,13 +113,10 @@ async fn generates_multi_chapter_scope_in_parallel_per_chapter_and_survives_asyn
     .unwrap();
 
     let mut chapter_ids = Vec::new();
-    for (idx, (ch_label, ch_title)) in [
-        ("31", "유도 계수"),
-        ("32", "교류 회로"),
-        ("33", "전자기파"),
-    ]
-    .iter()
-    .enumerate()
+    for (idx, (ch_label, ch_title)) in
+        [("31", "유도 계수"), ("32", "교류 회로"), ("33", "전자기파")]
+            .iter()
+            .enumerate()
     {
         let ch_id = Uuid::new_v4();
         let sub_id = Uuid::new_v4();
@@ -245,7 +243,9 @@ async fn generates_multi_chapter_scope_in_parallel_per_chapter_and_survives_asyn
 
     let units = list_study_units(&pool, scope.id).await.unwrap();
     assert_eq!(units.len(), 3);
-    let problems = list_problems(&pool, user.id, Some(scope.id), false).await.unwrap();
+    let problems = list_problems(&pool, user.id, Some(scope.id), false)
+        .await
+        .unwrap();
     assert_eq!(problems.len(), 3);
     assert!(problems.iter().all(|p| p.study_unit_id.is_some()));
 
@@ -270,7 +270,8 @@ async fn generates_multi_chapter_scope_in_parallel_per_chapter_and_survives_asyn
     .unwrap();
 
     let failing_rt: Arc<dyn AgentRuntime> = Arc::new(ParallelChapterGeneratorRuntime::new(true));
-    let err_res = generate_study_materials(&pool, skills_dir.as_path(), failing_rt, fail_scope.id).await;
+    let err_res =
+        generate_study_materials(&pool, skills_dir.as_path(), failing_rt, fail_scope.id).await;
     assert!(err_res.is_err());
 
     let after_fail = get_exam_scope(&pool, fail_scope.id).await.unwrap();

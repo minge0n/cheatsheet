@@ -4,7 +4,7 @@ use cheatsheet_backend::agent_runtime::{
 };
 use cheatsheet_backend::db::{ensure_default_user, init_db};
 use cheatsheet_backend::exam_scopes::{
-    create_exam_scope, generate_study_materials, CreateExamScopeInput, ExamScopeSourceInput,
+    CreateExamScopeInput, ExamScopeSourceInput, create_exam_scope, generate_study_materials,
 };
 use cheatsheet_backend::problem_bank::list_problems;
 use cheatsheet_backend::skills::{compose_extractor_system_prompt, load_skill};
@@ -61,8 +61,9 @@ fn extractor_prompt_forbids_translating_korean_textbooks_into_english() {
 
 #[tokio::test]
 async fn merges_chunk_splits_applies_toc_titles_builds_depth_tree_and_expands_chapter_scope() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string());
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string()
+    });
     let pool = init_db(&db_url).await.unwrap();
     let user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();

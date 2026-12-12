@@ -1,5 +1,5 @@
 import { CircleAlert, Loader2, Shuffle } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
+import { type FormEvent, type ReactElement, useEffect, useId, useState } from "react";
 import { t } from "../lib/i18n";
 import type { ProblemWithAttempts, StudyUnitView, UiLocale } from "../lib/types";
 import { MathMarkdown } from "./math-markdown";
@@ -57,7 +57,9 @@ export function ProblemSynthesizerDialog({
     if (open) {
       setGenerated([]);
       setError(null);
-      setAttachUnitId(seedProblem !== null && seedProblem.study_unit_id !== null ? seedProblem.study_unit_id : "");
+      setAttachUnitId(
+        seedProblem !== null && seedProblem.study_unit_id !== null ? seedProblem.study_unit_id : ""
+      );
     }
   }, [open, seedProblem]);
 
@@ -98,8 +100,13 @@ export function ProblemSynthesizerDialog({
       {seedProblem !== null ? (
         <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-4">
           <section className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">{t(locale, "seedProblem")}</span>
-            <ScrollArea className="max-h-48 rounded-lg border border-border bg-muted/40" viewportClassName="max-h-48">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t(locale, "seedProblem")}
+            </span>
+            <ScrollArea
+              className="max-h-48 rounded-lg border border-border bg-muted/40"
+              viewportClassName="max-h-48"
+            >
               <div className="px-4 py-3">
                 <MathMarkdown markdown={seedProblem.prompt_markdown} compact />
               </div>
@@ -171,7 +178,9 @@ export function ProblemSynthesizerDialog({
               <Separator className="mb-2" />
               <h3 className="text-sm font-semibold">
                 {t(locale, "generatedProblems")}{" "}
-                <span className="font-normal text-muted-foreground tabular-nums">{generated.length}</span>
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  {generated.length}
+                </span>
               </h3>
               {generated.map((problem, index) => (
                 <div key={problem.id} className="rounded-lg border border-border px-4 py-3">
@@ -180,7 +189,11 @@ export function ProblemSynthesizerDialog({
                       #{index + 1}
                     </Badge>
                     {problem.concept_tags.map((tag) => (
-                      <Badge key={tag} variant="secondary" className="font-mono text-[11px] font-normal">
+                      <Badge
+                        key={tag}
+                        variant="secondary"
+                        className="font-mono text-[11px] font-normal"
+                      >
                         {tag}
                       </Badge>
                     ))}
@@ -196,7 +209,11 @@ export function ProblemSynthesizerDialog({
               {t(locale, "close")}
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Shuffle aria-hidden="true" />}
+              {busy ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Shuffle aria-hidden="true" />
+              )}
               {busy ? t(locale, "generatingProblems") : t(locale, "generate")}
             </Button>
           </DialogFooter>

@@ -1,3 +1,11 @@
 [workspace]
 resolver = "2"
 members = ["backend"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"

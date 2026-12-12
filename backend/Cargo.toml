@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 
+[lints]
+workspace = true
+
 [dependencies]
 anyhow = "1.0"
 async-stream = "0.3"

@@ -1,19 +1,24 @@
 use cheatsheet_backend::agent_runtime::{
-    build_claude_cli_args, encode_stream_json_user_input, parse_stream_json_line, AgentInvocation,
-    AgentPromptInput, AgentRuntime, AgentStreamEvent, ClaudeCliRuntime, ImageAttachment,
+    AgentInvocation, AgentPromptInput, AgentRuntime, AgentStreamEvent, ClaudeCliRuntime,
+    ImageAttachment, build_claude_cli_args, encode_stream_json_user_input, parse_stream_json_line,
 };
-use cheatsheet_backend::claude_auth::{evaluate_claude_status, ClaudeAuthManager};
+use cheatsheet_backend::claude_auth::{ClaudeAuthManager, evaluate_claude_status};
 use cheatsheet_backend::db::{ensure_default_user, init_db, update_user_preferences};
 use serde_json::json;
 
 #[tokio::test]
 async fn seeds_single_default_user_idempotently_and_updates_preferences() {
-    let db_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string());
-    let pool = init_db(&db_url).await.expect("db should connect and migrate");
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string()
+    });
+    let pool = init_db(&db_url)
+        .await
+        .expect("db should connect and migrate");
 
     let first = ensure_default_user(&pool).await.expect("first seed");
-    let second = ensure_default_user(&pool).await.expect("idempotent second seed");
+    let second = ensure_default_user(&pool)
+        .await
+        .expect("idempotent second seed");
 
     assert_eq!(first.id, second.id);
     assert_eq!(first.handle, "default");
@@ -78,7 +83,9 @@ fn encodes_multimodal_images_and_text_for_claude_stream_json_stdin() {
     let parsed: serde_json::Value = serde_json::from_str(&encoded).expect("valid json");
     assert_eq!(parsed["type"], "user");
     assert_eq!(parsed["message"]["role"], "user");
-    let blocks = parsed["message"]["content"].as_array().expect("content array");
+    let blocks = parsed["message"]["content"]
+        .as_array()
+        .expect("content array");
     assert_eq!(blocks.len(), 3);
     assert_eq!(blocks[0]["type"], "image");
     assert_eq!(blocks[0]["source"]["media_type"], "image/png");

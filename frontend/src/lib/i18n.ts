@@ -201,7 +201,8 @@ const KO = {
   subagentModelLabel: "병렬 서브에이전트 워커 모델 (추출 · 단원 집필)",
   contextWindowLabel: "컨텍스트 자동 압축 임계값 (토큰, 100k–1M)",
   skipAndGenerate: "건너뛰고 바로 생성",
-  onboardingAutoHint: "답변을 바탕으로 수준 진단이 완료되면 AI가 자동으로 맞춤 노트 생성을 시작합니다.",
+  onboardingAutoHint:
+    "답변을 바탕으로 수준 진단이 완료되면 AI가 자동으로 맞춤 노트 생성을 시작합니다.",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -316,7 +317,8 @@ const EN: Record<TranslationKey, string> = {
   generatingMaterials: "Generating study notes and problems. This can take a while...",
   generationFailed: "Generation failed. Please try again.",
   onboardingInputPlaceholder: "Type your answer...",
-  problemBankIntro: "Practice textbook and AI-generated problems, then attach them to an exam scope.",
+  problemBankIntro:
+    "Practice textbook and AI-generated problems, then attach them to an exam scope.",
   problemBankEmpty: "The problem bank is empty.",
   searchProblems: "Search problems",
   allDifficulties: "All difficulties",
@@ -326,7 +328,8 @@ const EN: Record<TranslationKey, string> = {
   attach: "Attach",
   attached: "Attached",
   synthesizerTitle: "Problem Synthesizer",
-  synthesizerDescription: "Create new problems from a seed problem and save them to the Problem Bank.",
+  synthesizerDescription:
+    "Create new problems from a seed problem and save them to the Problem Bank.",
   seedProblem: "Seed problem",
   variationGoalLabel: "Variation goal",
   variationGoalPlaceholder: "e.g. Same concept with new numbers / one step harder",
@@ -354,7 +357,8 @@ const EN: Record<TranslationKey, string> = {
   photoDropHint: "Drag & drop multiple solution photos here, click, or paste (Ctrl+V)",
   photoDropActive: "Drop solution photos here",
   navSettings: "Settings",
-  settingsSubtitle: "Manage local Claude authentication, parallel extraction performance, and study defaults.",
+  settingsSubtitle:
+    "Manage local Claude authentication, parallel extraction performance, and study defaults.",
   claudeSectionTitle: "Claude Runtime & Account",
   claudeVersionLabel: "CLI Version",
   claudeAuthMethodLabel: "Auth Method",
@@ -407,7 +411,8 @@ const EN: Record<TranslationKey, string> = {
   subagentModelLabel: "Parallel Subagent Worker Model (Extraction · Unit Authoring)",
   contextWindowLabel: "Context Auto-Compact Threshold (Tokens, 100k–1M)",
   skipAndGenerate: "Skip & Generate Now",
-  onboardingAutoHint: "Once your baseline is verified, the AI automatically starts generating your tailored study workspace.",
+  onboardingAutoHint:
+    "Once your baseline is verified, the AI automatically starts generating your tailored study workspace.",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

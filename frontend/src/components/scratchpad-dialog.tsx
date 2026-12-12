@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Eye, Loader2, PencilLine, Save } from "lucide-react";
-import { useEffect, useState, type ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { t } from "../lib/i18n";
 import type { ScratchpadDocument, UiLocale } from "../lib/types";
 import { MathMarkdown } from "./math-markdown";
@@ -162,7 +162,11 @@ export function ScratchpadDialog({
           {t(locale, "close")}
         </Button>
         <Button onClick={() => void handleSave()} disabled={doc === null || saving || !dirty}>
-          {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+          {saving ? (
+            <Loader2 className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Save aria-hidden="true" />
+          )}
           {t(locale, "saveMemory")}
         </Button>
       </DialogFooter>

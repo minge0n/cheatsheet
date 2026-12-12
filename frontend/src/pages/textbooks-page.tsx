@@ -1,4 +1,4 @@
-import { BookOpen, FileText, Loader2, Upload, X } from "lucide-react";
+import { BookOpen, FileText, Loader2, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -232,6 +232,24 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
     }
   }
 
+  async function handleRetry(id: string): Promise<void> {
+    try {
+      await api.retryTextbookExtraction(id);
+      await reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function handleDelete(id: string): Promise<void> {
+    try {
+      await api.deleteTextbook(id);
+      setTextbooks((prev) => prev.filter((tb) => tb.id !== id));
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   const activeSection =
     detail === null ? undefined : detail.sections.find((section) => section.id === activeSectionId);
 
@@ -348,7 +366,13 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {textbooks.map((textbook) => (
             <li key={textbook.id}>
-              <TextbookCard locale={locale} textbook={textbook} onOpen={() => void openDetail(textbook.id)} />
+              <TextbookCard
+                locale={locale}
+                textbook={textbook}
+                onOpen={() => void openDetail(textbook.id)}
+                onRetry={() => void handleRetry(textbook.id)}
+                onDelete={() => void handleDelete(textbook.id)}
+              />
             </li>
           ))}
         </ul>
@@ -433,10 +457,14 @@ function TextbookCard({
   locale,
   textbook,
   onOpen,
+  onRetry,
+  onDelete,
 }: {
   locale: UiLocale;
   textbook: TextbookRecord;
   onOpen: () => void;
+  onRetry: () => void;
+  onDelete: () => void;
 }): ReactElement {
   const status = STATUS[textbook.extraction_status];
   const percent =
@@ -485,16 +513,33 @@ function TextbookCard({
         {textbook.error_message !== null ? (
           <p className="line-clamp-3 text-xs text-destructive">{textbook.error_message}</p>
         ) : null}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onOpen}
-          disabled={textbook.extraction_status !== "completed"}
-          className="w-fit"
-        >
-          <BookOpen aria-hidden="true" />
-          {t(locale, "viewDetails")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onOpen}
+            disabled={textbook.extraction_status !== "completed"}
+          >
+            <BookOpen aria-hidden="true" />
+            {t(locale, "viewDetails")}
+          </Button>
+          {textbook.extraction_status === "failed" ? (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              <RefreshCw aria-hidden="true" />
+              {t(locale, "retryExtraction")}
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onDelete}
+            aria-label={t(locale, "deleteTextbook")}
+            title={t(locale, "deleteTextbook")}
+            className="ml-auto text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 aria-hidden="true" />
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

@@ -1,4 +1,4 @@
-import { BookMarked, Languages, Monitor, Moon, NotebookPen, Sun } from "lucide-react";
+import { BookMarked, Languages, Monitor, Moon, NotebookPen, Settings, Sun } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router";
 import { ClaudeSetupBanner } from "./components/claude-setup-banner";
@@ -13,6 +13,7 @@ import { cn } from "./lib/utils";
 import { OnboardingPage } from "./pages/onboarding-page";
 import { ProblemBankPage } from "./pages/problem-bank-page";
 import { ScopesPage } from "./pages/scopes-page";
+import { SettingsPage } from "./pages/settings-page";
 import { StudyPage } from "./pages/study-page";
 import { TextbooksPage } from "./pages/textbooks-page";
 
@@ -175,11 +176,35 @@ export function App(): ReactElement {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            {authenticated ? banner : null}
             <Button variant="ghost" size="sm" onClick={() => setMemoryOpen(true)}>
               <NotebookPen aria-hidden="true" />
               <span className="hidden md:inline">{t(locale, "globalMemory")}</span>
             </Button>
+            <NavLink
+              to="/settings"
+              className={({ isActive }) =>
+                cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors",
+                  isActive
+                    ? "bg-muted font-medium text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                )
+              }
+            >
+              <Settings className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{t(locale, "navSettings")}</span>
+              {claudeStatus !== null ? (
+                <span
+                  aria-label={
+                    authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
+                  }
+                  className={cn(
+                    "size-2 rounded-full",
+                    authenticated ? "bg-emerald-500" : "bg-amber-500"
+                  )}
+                />
+              ) : null}
+            </NavLink>
             <Button
               variant="ghost"
               size="sm"
@@ -239,6 +264,26 @@ export function App(): ReactElement {
             element={<StudyPage locale={locale} resolvedTheme={resolvedTheme} />}
           />
           <Route path="/problem-bank" element={<ProblemBankPage locale={locale} />} />
+          <Route
+            path="/settings"
+            element={
+              <SettingsPage
+                locale={locale}
+                theme={theme}
+                claudeStatus={claudeStatus}
+                authUrl={authUrl}
+                claudeBusy={claudeBusy}
+                onLoginClick={() => void handleLogin()}
+                onRecheckClaude={() => void refreshClaude()}
+                onSaveApiKey={(apiKey) => void handleSaveApiKey(apiKey)}
+                onOpenUserMemory={() => setMemoryOpen(true)}
+                onSettingsSaved={(updated) => {
+                  setLocale(updated.ui_locale);
+                  setTheme(updated.theme);
+                }}
+              />
+            }
+          />
           <Route path="*" element={<Navigate to="/scopes" replace />} />
         </Routes>
       </main>

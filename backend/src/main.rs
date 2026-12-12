@@ -42,13 +42,23 @@ async fn main() -> anyhow::Result<()> {
     let mcp_self_url = format!("http://127.0.0.1:{port}/api/mcp");
 
     let claude_cli = ClaudeCliRuntime::new(claude_bin);
+    let runtime: Arc<dyn cheatsheet_backend::agent_runtime::AgentRuntime> =
+        Arc::new(claude_cli.clone());
+    let _ = cheatsheet_backend::textbooks::resume_incomplete_textbooks(
+        &pool,
+        &storage_dir,
+        &skills_dir,
+        runtime.clone(),
+    )
+    .await;
+
     let state = AppState {
         pool,
         default_user,
         storage_dir,
         skills_dir,
-        claude_cli: claude_cli.clone(),
-        agent_runtime: Arc::new(claude_cli),
+        claude_cli,
+        agent_runtime: runtime,
         mcp_self_url,
     };
 

@@ -1,5 +1,6 @@
 export type UiLocale = "ko" | "en";
 export type ThemePreference = "light" | "dark" | "system";
+export type ModelChoice = "default" | "sonnet" | "opus" | "haiku";
 
 export type UserProfile = {
   id: string;
@@ -7,6 +8,17 @@ export type UserProfile = {
   display_name: string;
   ui_locale: UiLocale;
   theme: ThemePreference;
+};
+
+export type UserSettings = {
+  ui_locale: UiLocale;
+  theme: ThemePreference;
+  default_output_language: UiLocale;
+  default_preserve_english_terms: boolean;
+  extraction_concurrency: number;
+  pages_per_chunk: number;
+  extraction_model: ModelChoice;
+  tutor_model: ModelChoice;
 };
 
 export type ClaudeSetupStatus = {

@@ -5,6 +5,7 @@ import type {
   ClaudeSetupStatus,
   ExamScopeRecord,
   ExamScopeSourceInput,
+  ModelChoice,
   ProblemAttemptView,
   ProblemWithAttempts,
   ScratchpadDocument,
@@ -15,6 +16,7 @@ import type {
   ThemePreference,
   UiLocale,
   UserProfile,
+  UserSettings,
 } from "./types";
 
 async function requestJson<T>(
@@ -66,6 +68,31 @@ function parseTheme(v: unknown): ThemePreference {
   }
 
   return "system";
+}
+
+function parseModelChoice(v: unknown): ModelChoice {
+  if (v === "sonnet" || v === "opus" || v === "haiku") {
+    return v;
+  }
+
+  return "default";
+}
+
+function decodeUserSettings(raw: unknown): UserSettings {
+  if (!isObj(raw)) {
+    throw new Error("Invalid UserSettings");
+  }
+
+  return {
+    ui_locale: parseLocale(raw["ui_locale"]),
+    theme: parseTheme(raw["theme"]),
+    default_output_language: parseLocale(raw["default_output_language"]),
+    default_preserve_english_terms: bool(raw["default_preserve_english_terms"], true),
+    extraction_concurrency: num(raw["extraction_concurrency"], 6),
+    pages_per_chunk: num(raw["pages_per_chunk"], 8),
+    extraction_model: parseModelChoice(raw["extraction_model"]),
+    tutor_model: parseModelChoice(raw["tutor_model"]),
+  };
 }
 
 function decodeUserProfile(raw: unknown): UserProfile {
@@ -341,6 +368,20 @@ export const api = {
       decodeUserProfile
     );
   },
+  getSettings(): Promise<UserSettings> {
+    return requestJson("/api/settings", undefined, decodeUserSettings);
+  },
+  updateSettings(settings: UserSettings): Promise<UserSettings> {
+    return requestJson(
+      "/api/settings",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      },
+      decodeUserSettings
+    );
+  },
   getUserScratchpad(): Promise<ScratchpadDocument> {
     return requestJson("/api/scratchpads/user", undefined, decodeScratchpad);
   },
@@ -424,6 +465,20 @@ export const api = {
         extracted_markdown: nullableStr(raw["extracted_markdown"]),
       };
     });
+  },
+  retryTextbookExtraction(id: string): Promise<void> {
+    return requestJson(
+      `/api/textbooks/${id}/extract`,
+      { method: "POST" },
+      () => undefined
+    );
+  },
+  deleteTextbook(id: string): Promise<void> {
+    return requestJson(
+      `/api/textbooks/${id}`,
+      { method: "DELETE" },
+      () => undefined
+    );
   },
   listExamScopes(): Promise<Array<ExamScopeRecord>> {
     return requestJson("/api/exam-scopes", undefined, (raw) =>

@@ -1,6 +1,6 @@
 use crate::agent_runtime::{AgentRuntime, ClaudeCliRuntime};
 use crate::claude_auth::{probe_local_claude_status, start_claude_oauth_login};
-use crate::db::{update_user_preferences, UserProfile};
+use crate::db::{get_user_settings, update_user_preferences, update_user_settings, UserProfile, UserSettings};
 use crate::exam_scopes::{
     advance_onboarding_chat, create_exam_scope, generate_study_materials, get_exam_scope,
     list_exam_scopes, CreateExamScopeInput,
@@ -21,7 +21,7 @@ use crate::study::{
     send_study_chat_message, switch_study_unit_revision, SelectionContext,
 };
 use crate::textbooks::{
-    extract_textbook_parallel, list_textbook_sections, list_textbooks,
+    delete_textbook, extract_textbook_parallel, list_textbook_sections, list_textbooks,
     register_uploaded_textbook_from_temp_file,
 };
 use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, State};
@@ -220,6 +220,19 @@ async fn put_user_preferences_handler(
     Ok(Json(updated))
 }
 
+async fn get_settings_handler(State(state): State<AppState>) -> Result<Json<UserSettings>, ApiError> {
+    let settings = get_user_settings(&state.pool, state.default_user.id).await?;
+    Ok(Json(settings))
+}
+
+async fn put_settings_handler(
+    State(state): State<AppState>,
+    Json(req): Json<UserSettings>,
+) -> Result<Json<UserSettings>, ApiError> {
+    let updated = update_user_settings(&state.pool, state.default_user.id, &req).await?;
+    Ok(Json(updated))
+}
+
 async fn post_mcp_handler(State(state): State<AppState>, Json(payload): Json<Value>) -> Response {
     let ctx = McpContext {
         pool: state.pool.clone(),
@@ -360,6 +373,11 @@ async fn post_textbooks_handler(
     )
     .await?;
 
+    let concurrency = get_user_settings(&state.pool, state.default_user.id)
+        .await
+        .map(|s| s.extraction_concurrency as usize)
+        .unwrap_or(6);
+
     let bg_pool = state.pool.clone();
     let bg_storage = state.storage_dir.clone();
     let bg_skills = state.skills_dir.clone();
@@ -367,20 +385,76 @@ async fn post_textbooks_handler(
     let book_id = registered.id;
 
     tokio::spawn(async move {
-        let _ = extract_textbook_parallel(
+        if let Err(err) = extract_textbook_parallel(
             &bg_pool,
             &bg_storage,
             &bg_skills,
             bg_runtime,
             book_id,
-            3,
+            concurrency,
         )
-        .await;
+        .await
+        {
+            tracing::error!("textbook extraction failed for {}: {}", book_id, err);
+        }
     });
 
     Ok(Json(
         serde_json::to_value(registered).map_err(anyhow::Error::from)?,
     ))
+}
+
+async fn post_retry_textbook_extract_handler(
+    State(state): State<AppState>,
+    AxumPath(textbook_id): AxumPath<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    let concurrency = get_user_settings(&state.pool, state.default_user.id)
+        .await
+        .map(|s| s.extraction_concurrency as usize)
+        .unwrap_or(6);
+
+    sqlx::query(
+        "UPDATE textbooks SET extraction_status = 'processing', error_message = NULL, updated_at = NOW() WHERE id = $1",
+    )
+    .bind(textbook_id)
+    .execute(&state.pool)
+    .await?;
+
+    let bg_pool = state.pool.clone();
+    let bg_storage = state.storage_dir.clone();
+    let bg_skills = state.skills_dir.clone();
+    let bg_runtime = state.agent_runtime.clone();
+
+    tokio::spawn(async move {
+        if let Err(err) = extract_textbook_parallel(
+            &bg_pool,
+            &bg_storage,
+            &bg_skills,
+            bg_runtime,
+            textbook_id,
+            concurrency,
+        )
+        .await
+        {
+            tracing::error!("textbook retry extraction failed for {}: {}", textbook_id, err);
+        }
+    });
+
+    Ok(Json(json!({ "restarted": true, "textbook_id": textbook_id })))
+}
+
+async fn delete_textbook_handler(
+    State(state): State<AppState>,
+    AxumPath(textbook_id): AxumPath<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    delete_textbook(
+        &state.pool,
+        &state.storage_dir,
+        state.default_user.id,
+        textbook_id,
+    )
+    .await?;
+    Ok(Json(json!({ "deleted": true })))
 }
 
 async fn get_textbook_detail_handler(
@@ -802,6 +876,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/system/claude/api-key", post(post_claude_api_key))
         .route("/api/user", get(get_user_handler))
         .route("/api/user/preferences", put(put_user_preferences_handler))
+        .route("/api/settings", get(get_settings_handler).put(put_settings_handler))
         .route("/api/mcp", post(post_mcp_handler))
         .route(
             "/api/scratchpads/user",
@@ -815,7 +890,14 @@ pub fn build_router(state: AppState) -> Router {
             "/api/textbooks",
             get(get_textbooks_handler).post(post_textbooks_handler),
         )
-        .route("/api/textbooks/{id}", get(get_textbook_detail_handler))
+        .route(
+            "/api/textbooks/{id}",
+            get(get_textbook_detail_handler).delete(delete_textbook_handler),
+        )
+        .route(
+            "/api/textbooks/{id}/extract",
+            post(post_retry_textbook_extract_handler),
+        )
         .route(
             "/api/textbooks/{id}/progress-sse",
             get(get_textbook_progress_sse),

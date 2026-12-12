@@ -1,6 +1,6 @@
 use cheatsheet_backend::agent_runtime::{
-    encode_stream_json_user_input, parse_stream_json_line, AgentPromptInput, AgentStreamEvent,
-    ImageAttachment,
+    build_claude_cli_args, encode_stream_json_user_input, parse_stream_json_line, AgentInvocation,
+    AgentPromptInput, AgentRuntime, AgentStreamEvent, ClaudeCliRuntime, ImageAttachment,
 };
 use cheatsheet_backend::claude_auth::evaluate_claude_status;
 use cheatsheet_backend::db::{ensure_default_user, init_db, update_user_preferences};
@@ -138,5 +138,52 @@ fn extracts_partial_text_interactive_ui_tool_and_final_result_from_stream_json()
             text: "Completed grading.".to_string(),
             structured_output: Some(json!({"score": 85})),
         }]
+    );
+}
+
+#[tokio::test]
+async fn passes_dont_ask_permission_mode_and_surfaces_stderr_when_subprocess_exits_early() {
+    let invocation = AgentInvocation {
+        system_prompt: "Extract chapter".to_string(),
+        input: AgentPromptInput {
+            text: "x".repeat(512 * 1024),
+            images: Vec::new(),
+        },
+        json_schema: None,
+        mcp_server_url: None,
+        model: Some("sonnet".to_string()),
+    };
+
+    let args = build_claude_cli_args(&invocation);
+    assert!(
+        args.windows(2)
+            .any(|pair| pair[0] == "--permission-mode" && pair[1] == "dontAsk"),
+        "must override host bypassPermissions with --permission-mode dontAsk"
+    );
+    assert!(
+        args.iter().any(|a| a == "--strict-mcp-config"),
+        "must isolate MCP config even when mcp_server_url is None"
+    );
+
+    let temp = tempfile::tempdir().unwrap();
+    let fake_bin = temp.path().join("fake_claude_fail.sh");
+    std::fs::write(
+        &fake_bin,
+        "#!/bin/sh\necho 'fatal startup refusal from cli' >&2\nexit 1\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&fake_bin).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&fake_bin, perms).unwrap();
+    }
+
+    let runtime = ClaudeCliRuntime::new(fake_bin.to_string_lossy().to_string());
+    let err = runtime.run(invocation).await.expect_err("must fail");
+    assert!(
+        err.to_string().contains("fatal startup refusal from cli"),
+        "expected stderr in error, got: {err}"
     );
 }

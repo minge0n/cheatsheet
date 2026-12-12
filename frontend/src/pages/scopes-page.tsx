@@ -1,6 +1,6 @@
 import { ArrowRight, GraduationCap, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { type FormEvent, type ReactElement, useEffect, useId, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { ErrorNotice, PageShell } from "../components/page-shell";
 import { formatSectionLabel, SectionDepthTree } from "../components/section-depth-tree";
 import { Badge, type BadgeProps } from "../components/ui/badge";
@@ -53,11 +53,19 @@ const STATUS: Record<
 
 export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [scopes, setScopes] = useState<Array<ExamScopeRecord>>([]);
   const [loading, setLoading] = useState(true);
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(() => searchParams.get("new") === "1");
+
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setWizardOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   async function handleRegenerate(scopeId: string): Promise<void> {
     setRegeneratingId(scopeId);

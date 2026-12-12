@@ -1,10 +1,15 @@
 import {
-  Bot,
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
   CircleAlert,
   History,
   Loader2,
   MessageSquarePlus,
   MessageSquareQuote,
+  MoreHorizontal,
   NotebookPen,
   PanelRightClose,
   PanelRightOpen,
@@ -18,6 +23,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -45,11 +51,11 @@ import { MathMarkdown } from "./math-markdown";
 import { ProblemCard } from "./problem-card";
 import { TooltipIconButton } from "./tooltip-icon-button";
 import { Alert, AlertDescription } from "./ui/alert";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -60,8 +66,6 @@ import { Input } from "./ui/input";
 import { PaginationBar } from "./ui/pagination";
 import { ScrollArea } from "./ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
-import { Separator } from "./ui/separator";
-import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { Textarea } from "./ui/textarea";
 
 export type StudyWorkspaceViewProps = {
@@ -117,6 +121,18 @@ function closestProblemId(node: Node | null): string | null {
   return host.getAttribute("data-problem-id");
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+    return true;
+  }
+
+  return target.isContentEditable;
+}
+
 export function StudyWorkspaceView({
   locale,
   resolvedTheme,
@@ -152,8 +168,49 @@ export function StudyWorkspaceView({
   const leftPaneRef = useRef<HTMLDivElement>(null);
   const practiceHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  const activeUnit =
-    sortedUnits.find((unit) => unit.id === selectedUnitId) ?? sortedUnits[0] ?? null;
+  const activeUnitIndex = useMemo(() => {
+    const idx = sortedUnits.findIndex((unit) => unit.id === selectedUnitId);
+
+    return Math.max(idx, 0);
+  }, [sortedUnits, selectedUnitId]);
+
+  const activeUnit = sortedUnits[activeUnitIndex] ?? null;
+  const prevUnit = activeUnitIndex > 0 ? (sortedUnits[activeUnitIndex - 1] ?? null) : null;
+  const nextUnit =
+    activeUnitIndex + 1 < sortedUnits.length ? (sortedUnits[activeUnitIndex + 1] ?? null) : null;
+
+  const handleSelectUnit = useCallback((unitId: string): void => {
+    setSelectedUnitId(unitId);
+    setPracticePage(1);
+    const pane = leftPaneRef.current;
+    if (pane !== null) {
+      pane.scrollTop = 0;
+    }
+  }, []);
+
+  useEffect(() => {
+    function handleUnitHotkeys(event: globalThis.KeyboardEvent): void {
+      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) {
+        return;
+      }
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+      if (event.key === "ArrowLeft" && prevUnit !== null) {
+        event.preventDefault();
+        handleSelectUnit(prevUnit.id);
+      } else if (event.key === "ArrowRight" && nextUnit !== null) {
+        event.preventDefault();
+        handleSelectUnit(nextUnit.id);
+      }
+    }
+
+    window.addEventListener("keydown", handleUnitHotkeys);
+
+    return () => {
+      window.removeEventListener("keydown", handleUnitHotkeys);
+    };
+  }, [prevUnit, nextUnit, handleSelectUnit]);
 
   const segments = useMemo(
     () => (activeUnit === null ? [] : splitStudyContentSegments(activeUnit.content_markdown)),
@@ -196,7 +253,7 @@ export function StudyWorkspaceView({
   useEffect(() => {
     function handleSelectionChange(): void {
       const selection = window.getSelection();
-      if (selection === null || selection.isCollapsed) {
+      if (selection === null || selection.isCollapsed || selection.toString().trim().length === 0) {
         setFloating(null);
       }
     }
@@ -220,31 +277,39 @@ export function StudyWorkspaceView({
 
       return;
     }
-    const focused = document.activeElement;
-    if (focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement) {
-      setFloating(null);
-
-      return;
-    }
     const text = selection.toString().trim();
-    const range = selection.getRangeAt(0);
-    if (text.length === 0 || !pane.contains(range.commonAncestorContainer)) {
+    if (text.length === 0) {
       setFloating(null);
 
       return;
     }
-    const rect = range.getBoundingClientRect();
+    if (
+      (selection.anchorNode !== null && !pane.contains(selection.anchorNode)) ||
+      (selection.focusNode !== null && !pane.contains(selection.focusNode))
+    ) {
+      setFloating(null);
+
+      return;
+    }
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      return;
+    }
+    const problemId =
+      closestProblemId(selection.anchorNode) ?? closestProblemId(selection.focusNode);
+    const viewportWidth = window.innerWidth > 0 ? window.innerWidth : 375;
+    const clampedLeft = Math.min(
+      Math.max(rect.left + rect.width / 2, FLOATING_EDGE_INSET),
+      Math.max(FLOATING_EDGE_INSET, viewportWidth - FLOATING_EDGE_INSET)
+    );
     setFloating({
       context: {
-        quoted_markdown: text,
+        quoted_markdown: text.slice(0, 1200),
         study_unit_id: activeUnit === null ? null : activeUnit.id,
-        problem_id: closestProblemId(range.startContainer),
+        problem_id: problemId,
       },
-      top: Math.max(rect.top - 44, 8),
-      left: Math.min(
-        Math.max(rect.left + rect.width / 2, FLOATING_EDGE_INSET),
-        Math.max(FLOATING_EDGE_INSET, window.innerWidth - FLOATING_EDGE_INSET)
-      ),
+      top: Math.max(12, rect.top - 44),
+      left: clampedLeft,
     });
   }
 
@@ -255,54 +320,29 @@ export function StudyWorkspaceView({
   function attachQuote(context: SelectionContext): void {
     setPendingQuote(context);
     setFloating(null);
-    if (!chatOpen) {
-      onChatOpenChange(true);
-    }
+    onChatOpenChange(true);
     setFocusComposerTick((tick) => tick + 1);
-  }
-
-  function handleAskAboutProblem(problem: ProblemWithAttempts): void {
-    attachQuote({
-      quoted_markdown: problem.prompt_markdown,
-      study_unit_id: problem.study_unit_id,
-      problem_id: problem.id,
-    });
-  }
-
-  function handleSandboxPrompt(text: string): void {
-    if (!chatOpen) {
-      onChatOpenChange(true);
-    }
-    void onSendMessage(text, null);
-  }
-
-  async function handleSubmitAttempt(params: {
-    problemId: string;
-    answerText: string;
-    photos: Array<File>;
-  }): Promise<void> {
-    setSubmittingProblemId(params.problemId);
-    try {
-      await onSubmitProblemAttempt(params);
-    } finally {
-      setSubmittingProblemId(null);
-    }
   }
 
   async function handleRevisionChange(value: string): Promise<void> {
     if (activeUnit === null) {
       return;
     }
-    const revisionNumber = Number(value);
-    if (!Number.isFinite(revisionNumber) || revisionNumber === activeUnit.active_revision_number) {
+    const rev = Number(value);
+    if (!Number.isFinite(rev) || rev === activeUnit.active_revision_number) {
       return;
     }
     setSwitchingRevision(true);
     try {
-      await onSwitchRevision(activeUnit.id, revisionNumber);
+      await onSwitchRevision(activeUnit.id, rev);
     } finally {
       setSwitchingRevision(false);
     }
+  }
+
+  function handleSandboxPrompt(text: string): void {
+    onChatOpenChange(true);
+    void onSendMessage(text, null);
   }
 
   function renderProblem(problem: ProblemWithAttempts): ReactNode {
@@ -312,9 +352,22 @@ export function StudyWorkspaceView({
         locale={locale}
         problem={problem}
         submitting={submittingProblemId === problem.id}
-        onSubmitAttempt={handleSubmitAttempt}
+        onSubmitAttempt={async (params) => {
+          setSubmittingProblemId(problem.id);
+          try {
+            await onSubmitProblemAttempt(params);
+          } finally {
+            setSubmittingProblemId(null);
+          }
+        }}
         onSynthesizeVariant={onOpenSynthesizeModal}
-        onAskAboutProblem={handleAskAboutProblem}
+        onAskAboutProblem={(target) =>
+          attachQuote({
+            quoted_markdown: target.prompt_markdown.slice(0, 800),
+            study_unit_id: activeUnit === null ? null : activeUnit.id,
+            problem_id: target.id,
+          })
+        }
       />
     );
   }
@@ -327,11 +380,6 @@ export function StudyWorkspaceView({
     practicePageStart,
     practicePageStart + PRACTICE_PAGE_SIZE
   );
-
-  function handleSelectUnit(unitId: string): void {
-    setSelectedUnitId(unitId);
-    setPracticePage(1);
-  }
 
   function handleFilterChange(value: string): void {
     setFilter(parseProblemFilter(value));
@@ -346,74 +394,158 @@ export function StudyWorkspaceView({
     }
   }
 
+  const unitHasRecommended = useMemo(() => {
+    const activeId = activeUnit === null ? null : activeUnit.id;
+
+    return problems.some(
+      (problem) =>
+        problem.is_recommended &&
+        (problem.study_unit_id === activeId || problem.study_unit_id === null)
+    );
+  }, [problems, activeUnit]);
+
   return (
     <div className="relative flex h-full min-h-0">
-      <section className="relative flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-col gap-2.5 border-b border-border bg-background/80 px-3.5 pt-3 pb-2.5 backdrop-blur sm:gap-3 sm:px-6 sm:pt-4 sm:pb-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="mr-auto min-w-0 basis-full truncate text-base font-semibold tracking-tight sm:basis-auto sm:text-lg">
-              {scope.title}
-            </h1>
-            <Badge variant="outline">
-              {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
-            </Badge>
-            <Tabs value={filter} onValueChange={handleFilterChange}>
-              <TabsList aria-label={t(locale, "problemFilterLabel")}>
-                <TabsTrigger value="all">{t(locale, "allProblems")}</TabsTrigger>
-                <TabsTrigger value="recommended">{t(locale, "recommendedOnly")}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onOpenExamScratchpad}
-              aria-label={t(locale, "examMemory")}
-              className="ml-auto sm:ml-0"
-            >
-              <NotebookPen aria-hidden="true" />
-              <span className="hidden sm:inline">{t(locale, "examMemory")}</span>
-            </Button>
-            {onRegenerateScope !== undefined ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onRegenerateScope}
-                aria-label={t(locale, "regenerateScope")}
-              >
-                <RefreshCw aria-hidden="true" />
-                <span className="hidden lg:inline">{t(locale, "regenerateScope")}</span>
-              </Button>
-            ) : null}
-          </div>
+      <section className="relative flex min-w-0 flex-1 flex-col bg-background">
+        <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-background/85 px-3 backdrop-blur sm:px-4">
+          <h1
+            className={cn(
+              "truncate text-sm",
+              activeUnit !== null
+                ? "hidden max-w-[20ch] text-muted-foreground lg:inline"
+                : "font-semibold text-foreground"
+            )}
+          >
+            {scope.title}
+          </h1>
 
           {activeUnit !== null ? (
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <Tabs
-                value={activeUnit.id}
-                onValueChange={handleSelectUnit}
-                className="min-w-0 basis-full sm:flex-1 sm:basis-auto"
-              >
-                <TabsList
-                  aria-label={t(locale, "unitsLabel")}
-                  className="h-auto w-full max-w-full justify-start gap-1 overflow-x-auto border-0 bg-transparent p-0"
-                >
-                  {sortedUnits.map((unit) => (
-                    <TabsTrigger
-                      key={unit.id}
-                      value={unit.id}
-                      className="h-9 rounded-md px-2.5 text-sm font-normal sm:h-8 text-muted-foreground hover:bg-muted data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-accent-foreground data-[state=active]:shadow-none"
-                    >
-                      <span className="font-mono text-[11px] tabular-nums opacity-70">
-                        {unit.unit_index + 1}
-                      </span>
-                      {unit.title}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            </div>
+            <>
+              <span aria-hidden="true" className="hidden text-muted-foreground/40 lg:inline">
+                /
+              </span>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t(locale, "unitsLabel")}
+                    className="h-8 max-w-[min(42ch,56vw)] justify-start gap-1.5 px-2 text-sm font-medium"
+                  >
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                      {activeUnit.unit_index + 1}
+                    </span>
+                    <span className="truncate">{activeUnit.title}</span>
+                    <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="max-h-[60vh] w-80 overflow-y-auto">
+                  <DropdownMenuLabel>{t(locale, "unitsLabel")}</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuRadioGroup value={activeUnit.id} onValueChange={handleSelectUnit}>
+                    {sortedUnits.map((unit) => (
+                      <DropdownMenuRadioItem key={unit.id} value={unit.id} className="gap-2 py-1.5">
+                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {unit.unit_index + 1}
+                        </span>
+                        <span className="line-clamp-2 text-[13px]">{unit.title}</span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {sortedUnits.length > 1 ? (
+                <div className="hidden items-center sm:flex">
+                  <TooltipIconButton
+                    label={t(locale, "previousUnit")}
+                    size="icon-sm"
+                    disabled={prevUnit === null}
+                    onClick={() => {
+                      if (prevUnit !== null) {
+                        handleSelectUnit(prevUnit.id);
+                      }
+                    }}
+                  >
+                    <ChevronLeft aria-hidden="true" className="size-4" />
+                  </TooltipIconButton>
+                  <TooltipIconButton
+                    label={t(locale, "nextUnit")}
+                    size="icon-sm"
+                    disabled={nextUnit === null}
+                    onClick={() => {
+                      if (nextUnit !== null) {
+                        handleSelectUnit(nextUnit.id);
+                      }
+                    }}
+                  >
+                    <ChevronRight aria-hidden="true" className="size-4" />
+                  </TooltipIconButton>
+                </div>
+              ) : null}
+            </>
           ) : null}
-        </div>
+
+          {filter === "recommended" ? (
+            <button
+              type="button"
+              onClick={() => setFilter("all")}
+              className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-muted px-2.5 text-xs text-foreground hover:bg-muted/80"
+            >
+              <span>{t(locale, "recommendedOnly")}</span>
+              <X className="size-3 text-muted-foreground" aria-hidden="true" />
+            </button>
+          ) : null}
+
+          <div className="ml-auto flex items-center gap-0.5">
+            <TooltipIconButton
+              label={t(locale, "examMemory")}
+              size="icon-sm"
+              onClick={onOpenExamScratchpad}
+            >
+              <NotebookPen aria-hidden="true" className="size-4" />
+            </TooltipIconButton>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label={t(locale, "moreActions")}>
+                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel>{t(locale, "problemFilterLabel")}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={filter} onValueChange={handleFilterChange}>
+                  <DropdownMenuRadioItem value="all">
+                    {t(locale, "allProblems")}
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="recommended">
+                    {t(locale, "recommendedOnly")}
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+                {onRegenerateScope !== undefined ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={onRegenerateScope}>
+                      <RefreshCw aria-hidden="true" />
+                      {t(locale, "regenerateScope")}
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {!chatOpen ? (
+              <TooltipIconButton
+                label={t(locale, "expandChat")}
+                size="icon-sm"
+                onClick={() => onChatOpenChange(true)}
+                className="max-lg:hidden"
+              >
+                <PanelRightOpen aria-hidden="true" className="size-4" />
+              </TooltipIconButton>
+            ) : null}
+          </div>
+        </header>
 
         <ScrollArea
           viewportRef={leftPaneRef}
@@ -423,7 +555,7 @@ export function StudyWorkspaceView({
           onViewportScroll={() => setFloating(null)}
           className="min-h-0 flex-1"
         >
-          <article className="mx-auto w-full max-w-3xl px-3.5 py-5 sm:px-6 sm:py-8 max-md:pb-20">
+          <article className="mx-auto w-full max-w-[44rem] px-5 pt-8 pb-20 sm:px-8 lg:pt-12 max-md:pb-24">
             {activeUnit === null ? (
               <p className="py-16 text-center text-sm text-muted-foreground">
                 {t(locale, "noUnits")}
@@ -444,12 +576,13 @@ export function StudyWorkspaceView({
                       key={`ui-${activeUnit.id}-${segment.widget.title}-${segment.widget.html.length}`}
                       widget={segment.widget}
                       resolvedTheme={resolvedTheme}
+                      locale={locale}
                       onSendPrompt={handleSandboxPrompt}
                     />
                   );
                 }
                 const problem = problemsById.get(segment.problemId);
-                if (problem === undefined || !visible(problem)) {
+                if (problem === undefined) {
                   return null;
                 }
 
@@ -458,11 +591,10 @@ export function StudyWorkspaceView({
             )}
 
             {visibleRemaining.length > 0 ? (
-              <section className="mt-12 flex flex-col">
-                <Separator className="mb-6" />
+              <section className="mt-16 flex flex-col">
                 <h2
                   ref={practiceHeadingRef}
-                  className="scroll-mt-4 text-base font-semibold tracking-tight"
+                  className="scroll-mt-4 text-lg font-semibold tracking-tight"
                 >
                   {t(locale, "moreProblems")}
                 </h2>
@@ -479,10 +611,50 @@ export function StudyWorkspaceView({
               </section>
             ) : null}
 
-            {filter === "recommended" && !problems.some((problem) => problem.is_recommended) ? (
+            {filter === "recommended" && !unitHasRecommended ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 {t(locale, "noProblemsForFilter")}
               </p>
+            ) : null}
+
+            {sortedUnits.length > 1 ? (
+              <nav
+                aria-label={t(locale, "unitsLabel")}
+                className="mt-16 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6 text-sm"
+              >
+                {prevUnit !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectUnit(prevUnit.id)}
+                    className="group inline-flex max-w-[46%] cursor-pointer items-center gap-2 text-left text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      <span className="font-mono text-xs tabular-nums opacity-70">
+                        {prevUnit.unit_index + 1} ·{" "}
+                      </span>
+                      {prevUnit.title}
+                    </span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {nextUnit !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectUnit(nextUnit.id)}
+                    className="group ml-auto inline-flex max-w-[46%] cursor-pointer items-center gap-2 text-right font-medium text-foreground transition-colors hover:text-accent-foreground"
+                  >
+                    <span className="truncate">
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {nextUnit.unit_index + 1} ·{" "}
+                      </span>
+                      {nextUnit.title}
+                    </span>
+                    <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </nav>
             ) : null}
 
             {activeUnit !== null && activeUnit.revisions.length > 1 ? (
@@ -559,7 +731,7 @@ export function StudyWorkspaceView({
             variant="default"
             onClick={() => onChatOpenChange(true)}
             aria-label={t(locale, "expandChat")}
-            className="absolute right-4 bottom-4 h-11 rounded-full px-4 shadow-lg"
+            className="absolute right-4 bottom-4 h-10 rounded-full px-4 shadow-lg lg:hidden"
           >
             <PanelRightOpen aria-hidden="true" />
             <span className="hidden sm:inline">{t(locale, "expandChat")}</span>
@@ -572,7 +744,7 @@ export function StudyWorkspaceView({
           data-testid="mobile-chat-backdrop"
           aria-hidden="true"
           onClick={() => onChatOpenChange(false)}
-          className="absolute inset-0 z-20 bg-black/40 backdrop-blur-[1px] animate-[fade-in_150ms_ease-out] md:hidden"
+          className="absolute inset-0 z-20 bg-black/40 backdrop-blur-[1px] animate-[fade-in_150ms_ease-out] lg:hidden"
         />
       ) : null}
       {chatOpen ? (
@@ -651,8 +823,7 @@ function ChatPanel({
     }
   }, [focusTick]);
 
-  const canSend =
-    activeSessionId !== null && !sending && (draft.trim().length > 0 || pendingQuote !== null);
+  const canSend = !sending && (draft.trim().length > 0 || pendingQuote !== null);
 
   async function send(): Promise<void> {
     if (!canSend) {
@@ -693,28 +864,19 @@ function ChatPanel({
   }
 
   return (
-    <aside className="flex w-full max-w-[440px] min-w-[320px] shrink-0 flex-col border-l border-border bg-card max-md:absolute max-md:inset-0 max-md:z-30 max-md:w-full max-md:max-w-none max-md:min-w-0 max-md:border-l-0 max-md:shadow-2xl max-md:animate-[sheet-in_220ms_cubic-bezier(0.32,0.72,0,1)]">
-      <header className="flex flex-col gap-2 border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Bot className="size-4 text-accent-foreground" aria-hidden="true" />
-          <h2 className="mr-auto text-sm font-semibold">{t(locale, "aiTutorTitle")}</h2>
-          <TooltipIconButton
-            label={t(locale, "newChatSession")}
-            onClick={() => setCreating((open) => !open)}
-          >
-            <MessageSquarePlus aria-hidden="true" />
-          </TooltipIconButton>
-          <TooltipIconButton label={t(locale, "collapseChat")} onClick={onCollapse}>
-            <PanelRightClose aria-hidden="true" />
-          </TooltipIconButton>
-        </div>
+    <aside className="flex w-[380px] shrink-0 flex-col border-l border-sidebar-border bg-sidebar xl:w-[420px] max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:w-full max-lg:max-w-[440px] max-lg:shadow-2xl max-lg:animate-[sheet-in_220ms_cubic-bezier(0.32,0.72,0,1)]">
+      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-sidebar-border px-2.5">
+        <h2 className="sr-only">{t(locale, "aiTutorTitle")}</h2>
         {sessions.length > 0 ? (
           <Select
             value={activeSessionId === null ? "" : activeSessionId}
             onValueChange={onSelectSession}
           >
-            <SelectTrigger aria-label={t(locale, "sessionLabel")} className="h-10 sm:h-8">
-              <SelectValue placeholder="—" />
+            <SelectTrigger
+              aria-label={t(locale, "sessionLabel")}
+              className="h-8 min-w-0 flex-1 border-0 bg-transparent px-2 text-sm font-medium shadow-none hover:bg-foreground/[0.04]"
+            >
+              <SelectValue placeholder={t(locale, "aiTutorTitle")} />
             </SelectTrigger>
             <SelectContent>
               {sessions.map((session) => (
@@ -724,29 +886,47 @@ function ChatPanel({
               ))}
             </SelectContent>
           </Select>
-        ) : null}
-        {creating ? (
-          <form onSubmit={(event) => void handleCreate(event)} className="flex gap-2">
-            <Input
-              autoFocus
-              value={newTitle}
-              onChange={(event) => setNewTitle(event.target.value)}
-              placeholder={t(locale, "newSessionTitlePlaceholder")}
-              aria-label={t(locale, "newSessionTitlePlaceholder")}
-              className="h-10 sm:h-8"
-            />
-            <Button type="submit" size="sm" disabled={newTitle.trim().length === 0}>
-              {t(locale, "create")}
-            </Button>
-          </form>
-        ) : null}
+        ) : (
+          <span className="mr-auto px-2 text-sm font-medium text-foreground">
+            {t(locale, "aiTutorTitle")}
+          </span>
+        )}
+        <TooltipIconButton
+          label={t(locale, "newChatSession")}
+          size="icon-sm"
+          onClick={() => setCreating((open) => !open)}
+        >
+          <MessageSquarePlus aria-hidden="true" className="size-4" />
+        </TooltipIconButton>
+        <TooltipIconButton label={t(locale, "collapseChat")} size="icon-sm" onClick={onCollapse}>
+          <PanelRightClose aria-hidden="true" className="size-4" />
+        </TooltipIconButton>
       </header>
+
+      {creating ? (
+        <form
+          onSubmit={(event) => void handleCreate(event)}
+          className="flex gap-2 border-b border-sidebar-border px-3 py-2"
+        >
+          <Input
+            autoFocus
+            value={newTitle}
+            onChange={(event) => setNewTitle(event.target.value)}
+            placeholder={t(locale, "newSessionTitlePlaceholder")}
+            aria-label={t(locale, "newSessionTitlePlaceholder")}
+            className="h-8 bg-background"
+          />
+          <Button type="submit" size="sm" className="h-8" disabled={newTitle.trim().length === 0}>
+            {t(locale, "create")}
+          </Button>
+        </form>
+      ) : null}
 
       <ScrollArea viewportRef={listRef} className="min-h-0 flex-1">
         <div className="flex min-h-full flex-col gap-4 px-4 py-4">
           {messages.length === 0 ? (
             <p className="mx-auto max-w-64 py-16 text-center text-sm text-pretty text-muted-foreground">
-              {activeSessionId === null ? t(locale, "noSessionHint") : t(locale, "emptyChat")}
+              {t(locale, "emptyChat")}
             </p>
           ) : (
             messages.map((message) => (
@@ -773,47 +953,58 @@ function ChatPanel({
           event.preventDefault();
           void send();
         }}
-        className="flex flex-col gap-2 border-t border-border p-3"
+        className="flex flex-col gap-2 p-3"
       >
-        {pendingQuote !== null ? (
-          <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/60 px-2.5 py-2 text-xs">
-            <Quote className="mt-0.5 size-3.5 shrink-0 text-accent-foreground" aria-hidden="true" />
-            <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-wrap text-muted-foreground">
-              {pendingQuote.quoted_markdown}
-            </p>
-            <TooltipIconButton
-              label={t(locale, "removeQuote")}
-              onClick={onClearQuote}
-              className="size-5 text-muted-foreground hover:bg-background [&_svg]:size-3"
-            >
-              <X aria-hidden="true" />
-            </TooltipIconButton>
-          </div>
-        ) : null}
         {error !== null ? (
           <Alert variant="destructive" className="py-2">
             <CircleAlert aria-hidden="true" />
             <AlertDescription className="text-xs">{error}</AlertDescription>
           </Alert>
         ) : null}
-        <div className="flex items-end gap-2">
-          <Textarea
-            ref={composerRef}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={t(locale, "chatInputPlaceholder")}
-            rows={2}
-            disabled={activeSessionId === null}
-            className="max-h-40 min-h-16 resize-none"
-          />
-          <Button type="submit" size="icon" disabled={!canSend} aria-label={t(locale, "send")}>
-            {sending ? (
-              <Loader2 className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Send aria-hidden="true" />
-            )}
-          </Button>
+
+        <div className="flex flex-col rounded-xl border border-border bg-background transition-colors focus-within:border-ring/50">
+          {pendingQuote !== null ? (
+            <div className="flex items-start gap-2 border-b border-border/60 px-3 py-2 text-xs">
+              <Quote
+                className="mt-0.5 size-3.5 shrink-0 text-accent-foreground"
+                aria-hidden="true"
+              />
+              <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-wrap text-muted-foreground">
+                {pendingQuote.quoted_markdown}
+              </p>
+              <TooltipIconButton
+                label={t(locale, "removeQuote")}
+                onClick={onClearQuote}
+                className="size-5 text-muted-foreground hover:bg-muted [&_svg]:size-3"
+              >
+                <X aria-hidden="true" />
+              </TooltipIconButton>
+            </div>
+          ) : null}
+          <div className="flex items-end gap-1.5 p-1.5 pl-3">
+            <Textarea
+              ref={composerRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={t(locale, "chatInputPlaceholder")}
+              rows={2}
+              className="max-h-40 min-h-12 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 shadow-none focus-visible:ring-0"
+            />
+            <Button
+              type="submit"
+              size="icon-sm"
+              disabled={!canSend}
+              aria-label={t(locale, "send")}
+              className="mb-0.5 shrink-0"
+            >
+              {sending ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Send aria-hidden="true" />
+              )}
+            </Button>
+          </div>
         </div>
       </form>
     </aside>
@@ -847,7 +1038,7 @@ function ChatBubble({
 
   if (message.role === "system") {
     return (
-      <p className="self-center rounded-full bg-muted px-3 py-1 text-center text-xs text-muted-foreground">
+      <p className="self-center py-1 text-center text-xs text-muted-foreground">
         {message.content_markdown}
       </p>
     );
@@ -857,7 +1048,7 @@ function ChatBubble({
     <div className={cn("flex flex-col gap-1.5", isUser ? "items-end" : "items-start")}>
       {quote !== null && quote.quoted_markdown.length > 0 ? (
         <blockquote
-          className="flex max-w-[90%] items-start gap-1.5 rounded-md border-l-2 border-ring bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground"
+          className="flex max-w-[92%] items-start gap-1.5 rounded-md border-l-2 border-border bg-background/60 px-2.5 py-1.5 text-xs text-muted-foreground"
           aria-label={t(locale, "quotedSelection")}
         >
           <Quote className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
@@ -867,10 +1058,9 @@ function ChatBubble({
       {message.content_markdown.trim().length > 0 ? (
         <div
           className={cn(
-            "max-w-[92%] rounded-2xl px-3.5 py-2.5",
             isUser
-              ? "rounded-br-md bg-primary text-primary-foreground [&_.markdown-body_code]:bg-transparent"
-              : "rounded-bl-md border border-border bg-background"
+              ? "max-w-[90%] rounded-2xl rounded-br-md bg-foreground/[0.07] px-3.5 py-2 text-foreground"
+              : "w-full py-0.5 text-foreground"
           )}
         >
           <MathMarkdown markdown={message.content_markdown} compact />
@@ -883,6 +1073,8 @@ function ChatBubble({
               key={`${message.id}-${widget.title}-${widget.html.length}`}
               widget={widget}
               resolvedTheme={resolvedTheme}
+              locale={locale}
+              variant="inline"
               onSendPrompt={onSendPrompt}
             />
           ))}

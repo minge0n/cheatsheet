@@ -19,18 +19,20 @@ export function PageShell({
 }: PageShellProps): ReactElement {
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 sm:gap-6 sm:px-6 sm:py-8">
-        <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 pt-7 pb-16 sm:gap-8 sm:px-8 lg:pt-10">
+        <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-balance">
+            <h1 className="text-xl font-semibold tracking-[-0.02em] text-balance sm:text-2xl">
               {title}
             </h1>
             {description !== undefined ? (
-              <p className="max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>
+              <p className="max-w-[60ch] text-sm text-pretty text-muted-foreground">
+                {description}
+              </p>
             ) : null}
           </div>
           {actions}
-        </div>
+        </header>
         {children}
       </div>
     </div>
@@ -43,7 +45,7 @@ export function ErrorNotice({ message }: { message: string | null }): ReactEleme
   }
 
   return (
-    <Alert variant="destructive">
+    <Alert variant="destructive" className="border-destructive/30 bg-destructive/5">
       <CircleAlert aria-hidden="true" />
       <AlertDescription>{message}</AlertDescription>
     </Alert>

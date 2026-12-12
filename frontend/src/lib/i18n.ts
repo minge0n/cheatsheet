@@ -204,6 +204,12 @@ const KO = {
   onboardingAutoHint:
     "답변을 바탕으로 수준 진단이 완료되면 AI가 자동으로 맞춤 노트 생성을 시작합니다.",
   regenerateScope: "노트·문제 다시 생성",
+  collapseSidebar: "사이드바 접기",
+  expandSidebar: "사이드바 펼치기",
+  myScopesHeading: "내 시험범위",
+  previousUnit: "이전 단원",
+  nextUnit: "다음 단원",
+  expandWidget: "크게 보기",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -415,6 +421,12 @@ const EN: Record<TranslationKey, string> = {
   onboardingAutoHint:
     "Once your baseline is verified, the AI automatically starts generating your tailored study workspace.",
   regenerateScope: "Regenerate Notes & Problems",
+  collapseSidebar: "Collapse sidebar",
+  expandSidebar: "Expand sidebar",
+  myScopesHeading: "My Scopes",
+  previousUnit: "Previous unit",
+  nextUnit: "Next unit",
+  expandWidget: "Expand figure",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

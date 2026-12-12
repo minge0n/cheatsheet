@@ -11,40 +11,50 @@
   --card-foreground: #09090b;
   --popover: #ffffff;
   --popover-foreground: #09090b;
+  --sidebar: #f7f7f6;
+  --sidebar-foreground: #3f3f46;
+  --sidebar-border: #ececea;
   --primary: #18181b;
   --primary-foreground: #fafafa;
-  --secondary: #f4f4f5;
+  --secondary: #f4f4f3;
   --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted: #f4f4f3;
+  --muted-foreground: #6b6b72;
   --accent: #eff6ff;
   --accent-foreground: #1d4ed8;
   --destructive: #dc2626;
   --destructive-foreground: #fafafa;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
+  --success: #16a34a;
+  --warning: #d97706;
+  --border: #e8e8e6;
+  --input: #e4e4e2;
   --ring: #2563eb;
 }
 
 .dark {
-  --background: #09090b;
+  --background: #0b0b0c;
   --foreground: #f4f4f5;
-  --card: #121215;
+  --card: #111113;
   --card-foreground: #f4f4f5;
-  --popover: #121215;
+  --popover: #131316;
   --popover-foreground: #f4f4f5;
+  --sidebar: #0f0f11;
+  --sidebar-foreground: #d4d4d8;
+  --sidebar-border: #1f1f22;
   --primary: #fafafa;
   --primary-foreground: #18181b;
-  --secondary: #1e1e24;
+  --secondary: #1b1b1f;
   --secondary-foreground: #f4f4f5;
-  --muted: #18181b;
+  --muted: #17171a;
   --muted-foreground: #a1a1aa;
-  --accent: #172554;
-  --accent-foreground: #93c5fd;
+  --accent: #16203a;
+  --accent-foreground: #9cc0ff;
   --destructive: #ef4444;
   --destructive-foreground: #fafafa;
-  --border: #27272a;
-  --input: #27272a;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --border: #232326;
+  --input: #2a2a2e;
   --ring: #60a5fa;
 }
 
@@ -55,6 +65,9 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -65,6 +78,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -188,7 +203,7 @@ body {
 
 @layer components {
   .markdown-body {
-    font-size: 0.9375rem;
+    font-size: 1rem;
     line-height: 1.75;
     overflow-wrap: break-word;
     word-break: keep-all;
@@ -219,8 +234,7 @@ body {
 
   .markdown-body h2 {
     font-size: 1.3rem;
-    padding-bottom: 0.3em;
-    border-bottom: 1px solid var(--border);
+    margin: 2.1em 0 0.6em;
   }
 
   .markdown-body h3 {
@@ -261,10 +275,8 @@ body {
   }
 
   .markdown-body blockquote {
-    border-left: 3px solid var(--ring);
-    background: var(--muted);
-    padding: 0.5em 1em;
-    border-radius: 0 0.5rem 0.5rem 0;
+    border-left: 2px solid var(--border);
+    padding: 0.15em 0 0.15em 1em;
     color: var(--muted-foreground);
   }
 
@@ -272,16 +284,14 @@ body {
     font-family: var(--font-mono);
     font-size: 0.85em;
     background: var(--muted);
-    border: 1px solid var(--border);
-    padding: 0.1em 0.35em;
+    padding: 0.14em 0.38em;
     border-radius: 0.3rem;
   }
 
   .markdown-body pre {
     background: var(--muted);
-    border: 1px solid var(--border);
-    border-radius: 0.6rem;
-    padding: 0.9em 1em;
+    border-radius: 0.65rem;
+    padding: 0.95em 1.05em;
     overflow-x: auto;
   }
 
@@ -302,13 +312,15 @@ body {
 
   .markdown-body th,
   .markdown-body td {
-    border: 1px solid var(--border);
-    padding: 0.4em 0.75em;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 0.48em 0.8em;
+    text-align: left;
   }
 
   .markdown-body th {
-    background: var(--muted);
-    font-weight: 600;
+    color: var(--muted-foreground);
+    font-weight: 550;
   }
 
   .markdown-body hr {

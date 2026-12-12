@@ -25,11 +25,9 @@ import { cn } from "../lib/utils";
 import { MathMarkdown } from "./math-markdown";
 import { TooltipIconButton } from "./tooltip-icon-button";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
-import { Badge, type BadgeProps } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
-import { Separator } from "./ui/separator";
 import { Textarea } from "./ui/textarea";
 
 export type ProblemCardProps = {
@@ -45,13 +43,11 @@ export type ProblemCardProps = {
   onAskAboutProblem: (problem: ProblemWithAttempts) => void;
 };
 
-type Variant = NonNullable<BadgeProps["variant"]>;
-
-const VERDICT: Record<ProblemAttemptView["verdict"], { key: TranslationKey; variant: Variant }> = {
-  correct: { key: "verdictCorrect", variant: "success" },
-  partially_correct: { key: "verdictPartial", variant: "warning" },
-  incorrect: { key: "verdictIncorrect", variant: "destructive" },
-  pending: { key: "verdictPending", variant: "secondary" },
+const VERDICT: Record<ProblemAttemptView["verdict"], { key: TranslationKey; dotClass: string }> = {
+  correct: { key: "verdictCorrect", dotClass: "bg-success" },
+  partially_correct: { key: "verdictPartial", dotClass: "bg-warning" },
+  incorrect: { key: "verdictIncorrect", dotClass: "bg-destructive" },
+  pending: { key: "verdictPending", dotClass: "bg-muted-foreground" },
 };
 
 function fileKey(file: File): string {
@@ -80,12 +76,13 @@ export function ProblemCard({
   const [photos, setPhotos] = useState<Array<File>>([]);
   const [photoDragActive, setPhotoDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [attemptsOpen, setAttemptsOpen] = useState(true);
+  const [attemptsOpen, setAttemptsOpen] = useState(() => problem.attempts.length <= 1);
 
   const hasChoices = problem.choices.length > 0;
   const canSubmit =
     !submitting && (answerText.trim().length > 0 || photos.length > 0 || selectedChoice !== null);
   const attempts = [...problem.attempts].reverse();
+  const latestAttempt = attempts[0] ?? null;
 
   function appendPhotoFiles(incoming: Array<File>): void {
     const imageFiles = incoming.filter(
@@ -178,27 +175,48 @@ export function ProblemCard({
   }
 
   return (
-    <Card data-problem-id={problem.id} className="my-5 overflow-hidden">
-      <div className="flex flex-col gap-4 p-3.5 sm:p-5">
-        {problem.is_recommended ? (
-          <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <Star
-              aria-hidden="true"
-              className="size-3.5 shrink-0 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400"
-            />
-            <span className="font-medium text-foreground">{t(locale, "recommendedBadge")}</span>
-            {problem.recommendation_reason !== null &&
-            problem.recommendation_reason.trim().length > 0 ? (
-              <span>· {problem.recommendation_reason}</span>
-            ) : null}
-          </p>
-        ) : null}
+    <Card
+      data-problem-id={problem.id}
+      className="group/prob my-8 overflow-hidden border-border/75 shadow-none"
+    >
+      <div className="flex flex-col gap-4 p-4 sm:p-6">
+        <div className="flex items-center gap-2">
+          {problem.is_recommended ? (
+            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <Star aria-hidden="true" className="size-3.5 shrink-0 fill-warning text-warning" />
+              <span className="font-medium text-foreground">{t(locale, "recommendedBadge")}</span>
+              {problem.recommendation_reason !== null &&
+              problem.recommendation_reason.trim().length > 0 ? (
+                <span className="truncate">· {problem.recommendation_reason}</span>
+              ) : null}
+            </p>
+          ) : null}
+
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover/prob:opacity-100 md:focus-within:opacity-100">
+            <TooltipIconButton
+              label={t(locale, "generateVariantProblem")}
+              size="icon-sm"
+              onClick={() => onSynthesizeVariant(problem)}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <Shuffle aria-hidden="true" className="size-3.5" />
+            </TooltipIconButton>
+            <TooltipIconButton
+              label={t(locale, "askInChat")}
+              size="icon-sm"
+              onClick={() => onAskAboutProblem(problem)}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <MessageSquareQuote aria-hidden="true" className="size-3.5" />
+            </TooltipIconButton>
+          </div>
+        </div>
 
         <MathMarkdown markdown={problem.prompt_markdown} />
 
         <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-3">
           {hasChoices ? (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
               <span id={`${inputId}-choices`} className="text-xs font-medium text-muted-foreground">
                 {t(locale, "choicesLabel")}
               </span>
@@ -217,8 +235,8 @@ export function ProblemCard({
                       key={`${problem.id}-${choice}`}
                       htmlFor={itemId}
                       className={cn(
-                        "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
-                        checked ? "border-ring bg-accent/60" : "border-border hover:bg-muted/60"
+                        "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2 text-sm transition-colors",
+                        checked ? "border-border bg-muted" : "border-transparent hover:bg-muted/60"
                       )}
                     >
                       <RadioGroupItem id={itemId} value={choice} className="mt-1" />
@@ -233,77 +251,53 @@ export function ProblemCard({
             </div>
           ) : null}
 
-          <Textarea
-            value={answerText}
-            onChange={(event) => setAnswerText(event.target.value)}
-            onPaste={handlePaste}
-            placeholder={t(locale, "answerPlaceholder")}
-            rows={3}
-            className="font-mono text-base sm:text-[13px]"
+          <input
+            id={inputId}
+            data-testid={`solution-photo-input-${problem.id}`}
+            type="file"
+            multiple
+            accept="image/*"
+            onChange={handleFiles}
             disabled={submitting}
+            className="sr-only"
+          />
+          <input
+            id={`${inputId}-camera`}
+            data-testid={`solution-camera-input-${problem.id}`}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleFiles}
+            disabled={submitting}
+            className="sr-only"
           />
 
-          <div className="flex flex-col gap-2">
-            <input
-              id={inputId}
-              data-testid={`solution-photo-input-${problem.id}`}
-              type="file"
-              multiple
-              accept="image/*"
-              onChange={handleFiles}
+          <section
+            aria-label={t(locale, "answerPlaceholder")}
+            data-testid={`problem-photo-dropzone-${problem.id}`}
+            onDragEnter={handlePhotoDragOver}
+            onDragOver={handlePhotoDragOver}
+            onDragLeave={handlePhotoDragLeave}
+            onDrop={handlePhotoDrop}
+            className={cn(
+              "flex flex-col rounded-lg border transition-colors focus-within:border-ring/50",
+              photoDragActive
+                ? "border-ring bg-accent/40 ring-2 ring-ring/20"
+                : "border-border bg-background"
+            )}
+          >
+            <Textarea
+              value={answerText}
+              onChange={(event) => setAnswerText(event.target.value)}
+              onPaste={handlePaste}
+              placeholder={t(locale, "answerPlaceholder")}
+              rows={3}
               disabled={submitting}
-              className="sr-only"
+              className="min-h-20 resize-y border-0 bg-transparent font-mono text-base shadow-none focus-visible:ring-0 sm:text-[13px]"
             />
-            <input
-              id={`${inputId}-camera`}
-              data-testid={`solution-camera-input-${problem.id}`}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handleFiles}
-              disabled={submitting}
-              className="sr-only"
-            />
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <label
-                htmlFor={inputId}
-                data-testid={`problem-photo-dropzone-${problem.id}`}
-                onDragEnter={handlePhotoDragOver}
-                onDragOver={handlePhotoDragOver}
-                onDragLeave={handlePhotoDragLeave}
-                onDrop={handlePhotoDrop}
-                className={cn(
-                  "flex min-h-11 min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed px-3.5 py-3 text-xs transition-colors",
-                  photoDragActive
-                    ? "border-ring bg-accent/60 text-accent-foreground ring-2 ring-ring/20"
-                    : "border-border bg-muted/20 text-muted-foreground hover:border-ring/60 hover:bg-muted/50 hover:text-foreground",
-                  submitting ? "pointer-events-none opacity-50" : ""
-                )}
-              >
-                <ImagePlus className="size-4 shrink-0" aria-hidden="true" />
-                <span className="font-medium">
-                  {photoDragActive ? t(locale, "photoDropActive") : t(locale, "uploadPhotos")}
-                </span>
-                <span className="hidden sm:inline">· {t(locale, "photoDropHint")}</span>
-                {photos.length > 0 ? (
-                  <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground tabular-nums">
-                    {photos.length}
-                  </span>
-                ) : null}
-              </label>
-              <label
-                htmlFor={`${inputId}-camera`}
-                className={cn(
-                  "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-medium shadow-xs transition-colors hover:bg-muted active:bg-muted sm:text-xs",
-                  submitting ? "pointer-events-none opacity-50" : ""
-                )}
-              >
-                <Camera className="size-4 shrink-0" aria-hidden="true" />
-                {t(locale, "takePhoto")}
-              </label>
-            </div>
+
             {photos.length > 0 ? (
-              <ul className="flex flex-wrap gap-1.5">
+              <ul className="flex flex-wrap gap-1.5 px-3 pb-2">
                 {photos.map((file) => (
                   <li
                     key={fileKey(file)}
@@ -316,7 +310,7 @@ export function ProblemCard({
                     <TooltipIconButton
                       label={`${t(locale, "removePhoto")}: ${file.name}`}
                       onClick={() => removePhoto(file)}
-                      className="size-7 shrink-0 rounded-full sm:size-5 text-muted-foreground hover:bg-background [&_svg]:size-3"
+                      className="size-7 shrink-0 rounded-full text-muted-foreground hover:bg-background sm:size-5 [&_svg]:size-3"
                     >
                       <X aria-hidden="true" />
                     </TooltipIconButton>
@@ -324,7 +318,46 @@ export function ProblemCard({
                 ))}
               </ul>
             ) : null}
-          </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 px-2.5 py-1.5">
+              <label
+                htmlFor={inputId}
+                className={cn(
+                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                  submitting ? "pointer-events-none opacity-50" : ""
+                )}
+              >
+                <ImagePlus className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {photoDragActive ? t(locale, "photoDropActive") : t(locale, "uploadPhotos")}
+                </span>
+              </label>
+
+              <label
+                htmlFor={`${inputId}-camera`}
+                className={cn(
+                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:hidden",
+                  submitting ? "pointer-events-none opacity-50" : ""
+                )}
+              >
+                <Camera className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{t(locale, "takePhoto")}</span>
+              </label>
+
+              <span className="hidden text-xs text-muted-foreground/70 lg:inline">
+                {t(locale, "photoDropHint")}
+              </span>
+
+              <Button type="submit" size="sm" disabled={!canSubmit} className="ml-auto h-8">
+                {submitting ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Send aria-hidden="true" />
+                )}
+                {submitting ? t(locale, "gradingInProgress") : t(locale, "submitForAiGrading")}
+              </Button>
+            </div>
+          </section>
 
           {error !== null ? (
             <Alert variant="destructive">
@@ -333,59 +366,47 @@ export function ProblemCard({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="submit" disabled={!canSubmit} className="h-11 w-full sm:h-9 sm:w-auto">
-              {submitting ? (
-                <Loader2 className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Send aria-hidden="true" />
-              )}
-              {submitting ? t(locale, "gradingInProgress") : t(locale, "submitForAiGrading")}
-            </Button>
-          </div>
         </form>
 
-        <Separator />
-
-        <div className="-mt-1 flex flex-wrap gap-2">
-          <Button variant="ghost" size="sm" onClick={() => onSynthesizeVariant(problem)}>
-            <Shuffle aria-hidden="true" />
-            {t(locale, "generateVariantProblem")}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => onAskAboutProblem(problem)}>
-            <MessageSquareQuote aria-hidden="true" />
-            {t(locale, "askInChat")}
-          </Button>
-        </div>
-
         {attempts.length > 0 ? (
-          <section className="flex flex-col gap-3">
+          <section className="flex flex-col border-t border-border/60 pt-3">
             <button
               type="button"
               onClick={() => setAttemptsOpen((open) => !open)}
               aria-expanded={attemptsOpen}
-              className="flex cursor-pointer items-center gap-2 text-sm font-semibold"
+              className="flex cursor-pointer flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground"
             >
               <ChevronDown
-                className={cn("size-4 transition-transform", attemptsOpen ? "" : "-rotate-90")}
+                className={cn("size-3.5 transition-transform", attemptsOpen ? "" : "-rotate-90")}
                 aria-hidden="true"
               />
-              {t(locale, "pastAttempts")}
-              <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                {attempts.length}
-              </span>
+              <span>{t(locale, "pastAttempts")}</span>
+              <span className="font-mono tabular-nums">({attempts.length})</span>
+              {latestAttempt !== null ? (
+                <span className="ml-auto inline-flex items-center gap-1.5 text-foreground">
+                  <span
+                    aria-hidden="true"
+                    className={cn("size-1.5 rounded-full", VERDICT[latestAttempt.verdict].dotClass)}
+                  />
+                  <span>{t(locale, VERDICT[latestAttempt.verdict].key)}</span>
+                  <span className="font-mono text-muted-foreground tabular-nums">
+                    {latestAttempt.score}/{latestAttempt.max_score}
+                  </span>
+                </span>
+              ) : null}
             </button>
-            {attemptsOpen
-              ? attempts.map((attempt, index) => (
+            {attemptsOpen ? (
+              <div className="mt-2 flex flex-col divide-y divide-border/60">
+                {attempts.map((attempt, index) => (
                   <AttemptView
                     key={attempt.id}
                     locale={locale}
                     attempt={attempt}
                     ordinal={attempts.length - index}
                   />
-                ))
-              : null}
+                ))}
+              </div>
+            ) : null}
           </section>
         ) : null}
       </div>
@@ -406,15 +427,18 @@ function AttemptView({
   const images = [...attempt.images].sort((a, b) => a.display_order - b.display_order);
 
   return (
-    <article className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:p-4">
-      <header className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-muted-foreground">
+    <article className="flex min-w-0 flex-col gap-3 py-3.5 first:pt-2 last:pb-0">
+      <header className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-medium text-muted-foreground">
           {t(locale, "attemptLabel")} #{ordinal}
         </span>
-        <Badge variant={verdict.variant}>{t(locale, verdict.key)}</Badge>
-        <Badge variant="outline" className="font-mono">
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <span aria-hidden="true" className={cn("size-1.5 rounded-full", verdict.dotClass)} />
+          {t(locale, verdict.key)}
+        </span>
+        <span className="font-mono text-muted-foreground tabular-nums">
           {attempt.score} / {attempt.max_score}
-        </Badge>
+        </span>
       </header>
 
       {images.length > 0 ? (
@@ -463,7 +487,7 @@ function AttemptView({
           <MathMarkdown
             markdown={attempt.transcribed_solution_markdown}
             compact
-            className="rounded-md border border-border bg-background px-3 py-2"
+            className="rounded-md bg-muted/55 px-3 py-2"
           />
         </div>
       ) : null}

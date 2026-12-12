@@ -24,7 +24,7 @@ function prefersDesktopChat(): boolean {
     return true;
   }
 
-  return !window.matchMedia("(max-width: 767px)").matches;
+  return !window.matchMedia("(max-width: 1023px)").matches;
 }
 
 export function StudyPage({
@@ -150,7 +150,9 @@ export function StudyPage({
       photos: params.photos,
       chatSessionId: activeSessionId,
     });
-    setChatOpen(true);
+    if (prefersDesktopChat()) {
+      setChatOpen(true);
+    }
     if (attempt.chat_session_id.length > 0) {
       if (!sessions.some((session) => session.id === attempt.chat_session_id)) {
         const refreshed = await api.listChatSessions(scopeId);

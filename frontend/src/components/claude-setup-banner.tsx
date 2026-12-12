@@ -118,7 +118,7 @@ export function ClaudeSetupBanner({
               placeholder={t(locale, "apiKeyPlaceholder")}
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
-              className="pl-8 font-mono text-xs"
+              className="pl-8 font-mono text-base sm:text-xs"
             />
           </div>
           <Button type="submit" variant="secondary" disabled={busy || apiKey.trim().length === 0}>

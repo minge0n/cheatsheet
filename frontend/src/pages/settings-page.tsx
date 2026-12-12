@@ -183,11 +183,11 @@ export function SettingsPage({
     <PageShell title={t(locale, "navSettings")} description={t(locale, "settingsSubtitle")}>
       <ErrorNotice message={error} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2">
+              <CardTitle className="flex min-w-0 items-center gap-2">
                 <KeyRound className="size-4 text-accent-foreground" aria-hidden="true" />
                 {t(locale, "claudeSectionTitle")}
               </CardTitle>
@@ -201,7 +201,7 @@ export function SettingsPage({
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {claudeStatus !== null ? (
-              <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3.5 text-sm">
+              <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm sm:p-3.5">
                 <StatusField label={t(locale, "claudeVersionLabel")}>
                   {claudeStatus.cli_version !== null ? claudeStatus.cli_version : t(locale, "claudeCliMissing")}
                 </StatusField>
@@ -263,12 +263,12 @@ export function SettingsPage({
                   value={apiKeyInput}
                   onChange={(event) => setApiKeyInput(event.target.value)}
                   placeholder={t(locale, "apiKeyPlaceholder")}
-                  className="min-w-52 flex-1 font-mono text-xs"
+                  className="min-w-0 basis-full font-mono text-base sm:min-w-52 sm:flex-1 sm:basis-auto sm:text-xs"
                 />
                 <Button
                   type="button"
                   size="sm"
-                  className="h-9"
+                  className="h-10 flex-1 sm:h-9 sm:flex-none"
                   disabled={claudeBusy || apiKeyInput.trim().length === 0}
                   onClick={() => {
                     onSaveApiKey(apiKeyInput.trim());
@@ -282,7 +282,7 @@ export function SettingsPage({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-9"
+                    className="h-10 flex-1 sm:h-9 sm:flex-none"
                     disabled={claudeBusy}
                     onClick={() => onSaveApiKey("")}
                   >
@@ -453,13 +453,13 @@ export function SettingsPage({
 
               <Separator className="sm:col-span-2" />
 
-              <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-                <Button type="button" variant="outline" size="sm" onClick={onOpenUserMemory}>
+              <div className="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <Button type="button" variant="outline" size="sm" onClick={onOpenUserMemory} className="h-10 sm:h-8">
                   <NotebookPen aria-hidden="true" />
                   {t(locale, "globalMemory")}
                 </Button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center justify-end gap-2 max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">
                   {savedNotice ? (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                       <Check className="size-3.5" aria-hidden="true" />
@@ -492,7 +492,7 @@ function StatusField({
   children: string;
 }): ReactElement {
   return (
-    <div className={wide ? "col-span-2 flex flex-col gap-0.5" : "flex flex-col gap-0.5"}>
+    <div className={wide ? "col-span-2 flex min-w-0 flex-col gap-0.5" : "flex min-w-0 flex-col gap-0.5"}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className={className === undefined ? "font-mono text-xs" : `font-mono text-xs ${className}`}>{children}</dd>
     </div>

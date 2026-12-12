@@ -55,7 +55,7 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
       title={t(locale, "navExamScopes")}
       actions={
         wizardOpen ? null : (
-          <Button onClick={() => setWizardOpen(true)}>
+          <Button onClick={() => setWizardOpen(true)} className="w-full sm:w-auto">
             <Plus aria-hidden="true" />
             {t(locale, "createExamScope")}
           </Button>
@@ -87,8 +87,8 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
                 <Card className="flex h-full flex-col">
                   <CardHeader>
                     <div className="flex items-start justify-between gap-2">
-                      <CardTitle className="line-clamp-2">{scope.title}</CardTitle>
-                      <Badge variant={status.variant}>{t(locale, status.key)}</Badge>
+                      <CardTitle className="line-clamp-2 min-w-0 break-words">{scope.title}</CardTitle>
+                      <Badge variant={status.variant} className="shrink-0">{t(locale, status.key)}</Badge>
                     </div>
                     {scope.description.length > 0 ? (
                       <CardDescription className="line-clamp-2">{scope.description}</CardDescription>
@@ -103,7 +103,7 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
                     ) : null}
                   </CardContent>
                   <CardFooter className="mt-auto">
-                    <Button asChild variant={ready ? "default" : "outline"} size="sm">
+                    <Button asChild variant={ready ? "default" : "outline"} size="sm" className="w-full sm:w-auto">
                       <Link to={ready ? `/scopes/${scope.id}/study` : `/scopes/${scope.id}/onboarding`}>
                         {ready ? t(locale, "openStudyWorkspace") : t(locale, "continueOnboarding")}
                         <ArrowRight aria-hidden="true" />
@@ -226,8 +226,8 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between">
-        <CardTitle>{t(locale, "createExamScope")}</CardTitle>
+      <CardHeader className="flex-row items-center justify-between gap-2">
+        <CardTitle className="min-w-0">{t(locale, "createExamScope")}</CardTitle>
         <Button variant="ghost" size="icon-sm" onClick={onCancel} aria-label={t(locale, "cancel")}>
           <X aria-hidden="true" />
         </Button>
@@ -271,8 +271,8 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex h-9 items-center justify-between gap-3 rounded-md border border-border px-3">
-              <Label htmlFor={`${formId}-preserve`} className="cursor-pointer font-normal">
+            <div className="flex min-h-10 items-center justify-between gap-3 rounded-md border border-border px-3 py-2 sm:min-h-9 sm:py-1.5">
+              <Label htmlFor={`${formId}-preserve`} className="min-w-0 cursor-pointer leading-snug font-normal">
                 {t(locale, "preserveEnglishTermsLabel")}
               </Label>
               <Switch id={`${formId}-preserve`} checked={preserveTerms} onCheckedChange={setPreserveTerms} />
@@ -362,7 +362,7 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
 
           <Separator />
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={onCancel}>
               {t(locale, "cancel")}
             </Button>

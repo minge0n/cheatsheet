@@ -132,7 +132,7 @@ export function ScratchpadDialog({
               rows={16}
               spellCheck={false}
               aria-label={title}
-              className="min-h-80 font-mono text-[13px] leading-relaxed"
+              className="min-h-64 font-mono text-base leading-relaxed sm:min-h-80 sm:text-[13px]"
             />
           </TabsContent>
           <TabsContent value="preview">

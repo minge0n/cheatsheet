@@ -1,7 +1,10 @@
 import {
   BookMarked,
+  BookOpen,
   CircleAlert,
+  ClipboardList,
   Languages,
+  Library,
   Monitor,
   Moon,
   NotebookPen,
@@ -39,10 +42,10 @@ import { SettingsPage } from "./pages/settings-page";
 import { StudyPage } from "./pages/study-page";
 import { TextbooksPage } from "./pages/textbooks-page";
 
-const NAV_ITEMS: Array<{ to: string; key: TranslationKey }> = [
-  { to: "/textbooks", key: "navTextbooks" },
-  { to: "/scopes", key: "navExamScopes" },
-  { to: "/problem-bank", key: "navProblemBank" },
+const NAV_ITEMS: Array<{ to: string; key: TranslationKey; icon: LucideIcon }> = [
+  { to: "/textbooks", key: "navTextbooks", icon: Library },
+  { to: "/scopes", key: "navExamScopes", icon: BookOpen },
+  { to: "/problem-bank", key: "navProblemBank", icon: ClipboardList },
 ];
 
 const THEME_ICONS: Record<ThemePreference, LucideIcon> = {
@@ -56,6 +59,13 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; key: TranslationKey }> = [
   { value: "dark", key: "themeDark" },
   { value: "system", key: "themeSystem" },
 ];
+
+function mobileNavLinkClass({ isActive }: { isActive: boolean }): string {
+  return cn(
+    "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] leading-tight transition-colors",
+    isActive ? "font-medium text-foreground" : "text-muted-foreground active:text-foreground"
+  );
+}
 
 function parseLocaleValue(value: string): UiLocale {
   return value === "en" ? "en" : "ko";
@@ -229,7 +239,10 @@ export function App(): ReactElement {
               </span>
               <span className="hidden sm:inline">{t(locale, "appName")}</span>
             </NavLink>
-            <nav aria-label={t(locale, "mainNavigation")} className="flex min-w-0 items-center gap-1 overflow-x-auto">
+            <nav
+              aria-label={t(locale, "mainNavigation")}
+              className="hidden min-w-0 items-center gap-1 overflow-x-auto md:flex"
+            >
               {NAV_ITEMS.map((item) => (
                 <NavLink
                   key={item.to}
@@ -256,7 +269,7 @@ export function App(): ReactElement {
                 to="/settings"
                 className={({ isActive }) =>
                   cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors",
+                    "hidden h-8 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors md:inline-flex",
                     isActive
                       ? "bg-muted font-medium text-foreground"
                       : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -277,7 +290,7 @@ export function App(): ReactElement {
                   />
                 ) : null}
               </NavLink>
-              <Separator orientation="vertical" className="h-5" />
+              <Separator orientation="vertical" className="hidden h-5 md:block" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -367,6 +380,46 @@ export function App(): ReactElement {
             <Route path="*" element={<Navigate to="/scopes" replace />} />
           </Routes>
         </main>
+
+        <nav
+          data-testid="mobile-bottom-nav"
+          aria-label={t(locale, "mainNavigation")}
+          className="z-20 shrink-0 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        >
+          <ul className="grid grid-cols-4">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+
+              return (
+                <li key={item.to} className="min-w-0">
+                  <NavLink to={item.to} className={mobileNavLinkClass}>
+                    <Icon className="size-5 shrink-0" aria-hidden="true" />
+                    <span className="max-w-full truncate">{t(locale, item.key)}</span>
+                  </NavLink>
+                </li>
+              );
+            })}
+            <li className="min-w-0">
+              <NavLink to="/settings" className={mobileNavLinkClass}>
+                <span className="relative inline-flex">
+                  <Settings className="size-5 shrink-0" aria-hidden="true" />
+                  {claudeStatus !== null ? (
+                    <span
+                      aria-label={
+                        authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
+                      }
+                      className={cn(
+                        "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-background",
+                        authenticated ? "bg-emerald-500" : "bg-amber-500"
+                      )}
+                    />
+                  ) : null}
+                </span>
+                <span className="max-w-full truncate">{t(locale, "navSettings")}</span>
+              </NavLink>
+            </li>
+          </ul>
+        </nav>
 
         <ScratchpadDialog
           locale={locale}

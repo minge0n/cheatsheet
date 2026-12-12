@@ -19,6 +19,14 @@ import type {
   UiLocale,
 } from "../lib/types";
 
+function prefersDesktopChat(): boolean {
+  if (typeof window.matchMedia !== "function") {
+    return true;
+  }
+
+  return !window.matchMedia("(max-width: 767px)").matches;
+}
+
 export function StudyPage({
   locale,
   resolvedTheme,
@@ -34,7 +42,7 @@ export function StudyPage({
   const [sessions, setSessions] = useState<Array<ChatSessionRecord>>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Array<ChatMessageRecord>>([]);
-  const [chatOpen, setChatOpen] = useState(true);
+  const [chatOpen, setChatOpen] = useState(prefersDesktopChat);
   const [error, setError] = useState<string | null>(null);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const [synthSeed, setSynthSeed] = useState<ProblemWithAttempts | null>(null);

@@ -76,7 +76,7 @@ export function ClaudeOauthCodeForm({
           spellCheck={false}
           onChange={(event) => setCode(event.target.value)}
           placeholder={t(locale, "oauthCodePlaceholder")}
-          className="min-w-52 flex-1 font-mono text-xs"
+          className="min-w-0 basis-full font-mono text-base sm:min-w-52 sm:flex-1 sm:basis-auto sm:text-xs"
         />
         <Button type="submit" size="sm" className="h-9" disabled={busy || trimmed.length === 0}>
           <Send aria-hidden="true" />

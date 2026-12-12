@@ -94,7 +94,7 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
   return (
     <PageShell title={t(locale, "navProblemBank")} description={t(locale, "problemBankIntro")}>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-60 flex-1">
+        <div className="relative min-w-0 basis-full sm:min-w-60 sm:flex-1 sm:basis-auto">
           <Search
             className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -109,7 +109,7 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
           />
         </div>
         <Select value={difficulty} onValueChange={(value) => setDifficulty(parseDifficulty(value))}>
-          <SelectTrigger aria-label={t(locale, "allDifficulties")} className="w-40">
+          <SelectTrigger aria-label={t(locale, "allDifficulties")} className="w-full sm:w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -233,13 +233,13 @@ function AttachControl({
   }
 
   return (
-    <div className="-mt-3 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-5 py-2.5">
+    <div className="-mt-3 mb-3 flex flex-col gap-2 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
       <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <Link2 className="size-3.5" aria-hidden="true" />
         {t(locale, "attachToScope")}
       </span>
       <Select value={scopeId} onValueChange={setScopeId}>
-        <SelectTrigger aria-label={t(locale, "selectScope")} className="h-8 w-48 bg-background">
+        <SelectTrigger aria-label={t(locale, "selectScope")} className="w-full bg-background sm:h-8 sm:w-48">
           <SelectValue placeholder={t(locale, "selectScope")} />
         </SelectTrigger>
         <SelectContent>
@@ -251,7 +251,7 @@ function AttachControl({
         </SelectContent>
       </Select>
       <Select value={unitId} onValueChange={setUnitId} disabled={units.length === 0}>
-        <SelectTrigger aria-label={t(locale, "selectUnit")} className="h-8 w-48 bg-background">
+        <SelectTrigger aria-label={t(locale, "selectUnit")} className="w-full bg-background sm:h-8 sm:w-48">
           <SelectValue placeholder={t(locale, "selectUnit")} />
         </SelectTrigger>
         <SelectContent>
@@ -262,7 +262,13 @@ function AttachControl({
           ))}
         </SelectContent>
       </Select>
-      <Button size="sm" variant="secondary" onClick={() => void attach()} disabled={busy || unitId === ""}>
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => void attach()}
+        disabled={busy || unitId === ""}
+        className="h-10 sm:h-8"
+      >
         {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
         {t(locale, "attach")}
       </Button>

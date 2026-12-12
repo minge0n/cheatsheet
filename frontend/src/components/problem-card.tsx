@@ -1,4 +1,5 @@
 import {
+  Camera,
   ChevronDown,
   CircleAlert,
   ImagePlus,
@@ -188,7 +189,7 @@ export function ProblemCard({
         problem.is_recommended ? "border-amber-500/40 dark:border-amber-400/30" : ""
       )}
     >
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/40 px-5 py-2.5">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/40 px-3.5 py-2.5 sm:px-5">
         <Badge variant={difficulty.variant}>{t(locale, difficulty.key)}</Badge>
         {problem.is_recommended ? (
           <Badge variant="warning">
@@ -209,7 +210,7 @@ export function ProblemCard({
         ))}
       </div>
 
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-4 p-3.5 sm:p-5">
         {problem.is_recommended && problem.recommendation_reason !== null ? (
           <Alert variant="warning" role="note" className="py-2">
             <Star aria-hidden="true" />
@@ -262,7 +263,7 @@ export function ProblemCard({
             onPaste={handlePaste}
             placeholder={t(locale, "answerPlaceholder")}
             rows={3}
-            className="font-mono text-[13px]"
+            className="font-mono text-base sm:text-[13px]"
             disabled={submitting}
           />
 
@@ -277,32 +278,54 @@ export function ProblemCard({
               disabled={submitting}
               className="sr-only"
             />
-            <label
-              htmlFor={inputId}
-              data-testid={"problem-photo-dropzone-" + problem.id}
-              onDragEnter={handlePhotoDragOver}
-              onDragOver={handlePhotoDragOver}
-              onDragLeave={handlePhotoDragLeave}
-              onDrop={handlePhotoDrop}
-              className={cn(
-                "flex cursor-pointer flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed px-3.5 py-3 text-xs transition-colors",
-                photoDragActive
-                  ? "border-ring bg-accent/60 text-accent-foreground ring-2 ring-ring/20"
-                  : "border-border bg-muted/20 text-muted-foreground hover:border-ring/60 hover:bg-muted/50 hover:text-foreground",
-                submitting ? "pointer-events-none opacity-50" : ""
-              )}
-            >
-              <ImagePlus className="size-4 shrink-0" aria-hidden="true" />
-              <span className="font-medium">
-                {photoDragActive ? t(locale, "photoDropActive") : t(locale, "uploadPhotos")}
-              </span>
-              <span className="hidden sm:inline">· {t(locale, "photoDropHint")}</span>
-              {photos.length > 0 ? (
-                <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground tabular-nums">
-                  {photos.length}
+            <input
+              id={`${inputId}-camera`}
+              data-testid={"solution-camera-input-" + problem.id}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFiles}
+              disabled={submitting}
+              className="sr-only"
+            />
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <label
+                htmlFor={inputId}
+                data-testid={"problem-photo-dropzone-" + problem.id}
+                onDragEnter={handlePhotoDragOver}
+                onDragOver={handlePhotoDragOver}
+                onDragLeave={handlePhotoDragLeave}
+                onDrop={handlePhotoDrop}
+                className={cn(
+                  "flex min-h-11 min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed px-3.5 py-3 text-xs transition-colors",
+                  photoDragActive
+                    ? "border-ring bg-accent/60 text-accent-foreground ring-2 ring-ring/20"
+                    : "border-border bg-muted/20 text-muted-foreground hover:border-ring/60 hover:bg-muted/50 hover:text-foreground",
+                  submitting ? "pointer-events-none opacity-50" : ""
+                )}
+              >
+                <ImagePlus className="size-4 shrink-0" aria-hidden="true" />
+                <span className="font-medium">
+                  {photoDragActive ? t(locale, "photoDropActive") : t(locale, "uploadPhotos")}
                 </span>
-              ) : null}
-            </label>
+                <span className="hidden sm:inline">· {t(locale, "photoDropHint")}</span>
+                {photos.length > 0 ? (
+                  <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground tabular-nums">
+                    {photos.length}
+                  </span>
+                ) : null}
+              </label>
+              <label
+                htmlFor={`${inputId}-camera`}
+                className={cn(
+                  "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-medium shadow-xs transition-colors hover:bg-muted active:bg-muted sm:text-xs",
+                  submitting ? "pointer-events-none opacity-50" : ""
+                )}
+              >
+                <Camera className="size-4 shrink-0" aria-hidden="true" />
+                {t(locale, "takePhoto")}
+              </label>
+            </div>
             {photos.length > 0 ? (
               <ul className="flex flex-wrap gap-1.5">
                 {photos.map((file) => (
@@ -310,12 +333,12 @@ export function ProblemCard({
                     key={fileKey(file)}
                     className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted py-0.5 pr-1 pl-2.5 text-xs"
                   >
-                    <span className="max-w-48 truncate">{file.name}</span>
-                    <span className="text-muted-foreground tabular-nums">{formatBytes(file.size)}</span>
+                    <span className="min-w-0 max-w-48 truncate">{file.name}</span>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">{formatBytes(file.size)}</span>
                     <TooltipIconButton
                       label={`${t(locale, "removePhoto")}: ${file.name}`}
                       onClick={() => removePhoto(file)}
-                      className="size-5 rounded-full text-muted-foreground hover:bg-background [&_svg]:size-3"
+                      className="size-7 shrink-0 rounded-full sm:size-5 text-muted-foreground hover:bg-background [&_svg]:size-3"
                     >
                       <X aria-hidden="true" />
                     </TooltipIconButton>
@@ -334,7 +357,7 @@ export function ProblemCard({
           ) : null}
 
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="submit" disabled={!canSubmit}>
+            <Button type="submit" disabled={!canSubmit} className="h-11 w-full sm:h-9 sm:w-auto">
               {submitting ? (
                 <Loader2 className="animate-spin" aria-hidden="true" />
               ) : (
@@ -405,7 +428,7 @@ function AttemptView({
   const images = [...attempt.images].sort((a, b) => a.display_order - b.display_order);
 
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-4">
+    <article className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:p-4">
       <header className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">
           {t(locale, "attemptLabel")} #{ordinal}
@@ -419,7 +442,7 @@ function AttemptView({
       {images.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <h4 className="text-xs font-medium text-muted-foreground">{t(locale, "submittedPhotosTitle")}</h4>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {images.map((image, index) => (
               <a
                 key={image.id}

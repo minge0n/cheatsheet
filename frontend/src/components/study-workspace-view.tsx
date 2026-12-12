@@ -84,6 +84,8 @@ function parseProblemFilter(value: string): ProblemFilter {
   return value === "recommended" ? "recommended" : "all";
 }
 
+const FLOATING_EDGE_INSET = 104;
+
 type FloatingSelection = {
   context: SelectionContext;
   top: number;
@@ -225,8 +227,15 @@ export function StudyWorkspaceView({
         problem_id: closestProblemId(range.startContainer),
       },
       top: Math.max(rect.top - 44, 8),
-      left: rect.left + rect.width / 2,
+      left: Math.min(
+        Math.max(rect.left + rect.width / 2, FLOATING_EDGE_INSET),
+        Math.max(FLOATING_EDGE_INSET, window.innerWidth - FLOATING_EDGE_INSET)
+      ),
     });
+  }
+
+  function scheduleTouchSelectionCapture(): void {
+    window.setTimeout(captureSelection, 80);
   }
 
   function attachQuote(context: SelectionContext): void {
@@ -299,11 +308,13 @@ export function StudyWorkspaceView({
   const visibleRemaining = remainingProblems.filter(visible);
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0">
       <section className="relative flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-col gap-3 border-b border-border bg-background/80 px-6 pt-4 pb-3 backdrop-blur">
+        <div className="flex flex-col gap-2.5 border-b border-border bg-background/80 px-3.5 pt-3 pb-2.5 backdrop-blur sm:gap-3 sm:px-6 sm:pt-4 sm:pb-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="mr-auto truncate text-lg font-semibold tracking-tight">{scope.title}</h1>
+            <h1 className="mr-auto min-w-0 basis-full truncate text-base font-semibold tracking-tight sm:basis-auto sm:text-lg">
+              {scope.title}
+            </h1>
             <Badge variant="outline">
               {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
             </Badge>
@@ -313,18 +324,24 @@ export function StudyWorkspaceView({
                 <TabsTrigger value="recommended">{t(locale, "recommendedOnly")}</TabsTrigger>
               </TabsList>
             </Tabs>
-            <Button variant="outline" size="sm" onClick={onOpenExamScratchpad}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onOpenExamScratchpad}
+              aria-label={t(locale, "examMemory")}
+              className="ml-auto sm:ml-0"
+            >
               <NotebookPen aria-hidden="true" />
-              {t(locale, "examMemory")}
+              <span className="hidden sm:inline">{t(locale, "examMemory")}</span>
             </Button>
           </div>
 
           {activeUnit !== null ? (
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <Tabs
                 value={activeUnit.id}
                 onValueChange={setSelectedUnitId}
-                className="min-w-0 flex-1"
+                className="min-w-0 basis-full sm:flex-1 sm:basis-auto"
               >
                 <TabsList
                   aria-label={t(locale, "unitsLabel")}
@@ -334,7 +351,7 @@ export function StudyWorkspaceView({
                     <TabsTrigger
                       key={unit.id}
                       value={unit.id}
-                      className="h-8 rounded-md px-2.5 text-sm font-normal text-muted-foreground hover:bg-muted data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-accent-foreground data-[state=active]:shadow-none"
+                      className="h-9 rounded-md px-2.5 text-sm font-normal sm:h-8 text-muted-foreground hover:bg-muted data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-accent-foreground data-[state=active]:shadow-none"
                     >
                       <span className="font-mono text-[11px] tabular-nums opacity-70">{unit.unit_index + 1}</span>
                       {unit.title}
@@ -352,7 +369,7 @@ export function StudyWorkspaceView({
                     onValueChange={(value) => void handleRevisionChange(value)}
                     disabled={switchingRevision}
                   >
-                    <SelectTrigger id={`${idPrefix}-revision`} className="h-8 w-28">
+                    <SelectTrigger id={`${idPrefix}-revision`} className="h-10 w-28 sm:h-8">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -382,10 +399,11 @@ export function StudyWorkspaceView({
           viewportRef={leftPaneRef}
           onMouseUp={captureSelection}
           onKeyUp={captureSelection}
+          onTouchEnd={scheduleTouchSelectionCapture}
           onViewportScroll={() => setFloating(null)}
           className="min-h-0 flex-1"
         >
-          <article className="mx-auto w-full max-w-3xl px-6 py-8">
+          <article className="mx-auto w-full max-w-3xl px-3.5 py-5 sm:px-6 sm:py-8 max-md:pb-20">
             {activeUnit === null ? (
               <p className="py-16 text-center text-sm text-muted-foreground">{t(locale, "noUnits")}</p>
             ) : (
@@ -458,6 +476,14 @@ export function StudyWorkspaceView({
         ) : null}
       </section>
 
+      {chatOpen ? (
+        <div
+          data-testid="mobile-chat-backdrop"
+          aria-hidden="true"
+          onClick={() => onChatOpenChange(false)}
+          className="absolute inset-0 z-20 bg-black/40 backdrop-blur-[1px] animate-[fade-in_150ms_ease-out] md:hidden"
+        />
+      ) : null}
       {chatOpen ? (
         <ChatPanel
           locale={locale}
@@ -574,7 +600,7 @@ function ChatPanel({
   }
 
   return (
-    <aside className="flex w-full max-w-[440px] min-w-[320px] shrink-0 flex-col border-l border-border bg-card max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30 max-md:shadow-2xl">
+    <aside className="flex w-full max-w-[440px] min-w-[320px] shrink-0 flex-col border-l border-border bg-card max-md:absolute max-md:inset-0 max-md:z-30 max-md:w-full max-md:max-w-none max-md:min-w-0 max-md:border-l-0 max-md:shadow-2xl max-md:animate-[sheet-in_220ms_cubic-bezier(0.32,0.72,0,1)]">
       <header className="flex flex-col gap-2 border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
           <Bot className="size-4 text-accent-foreground" aria-hidden="true" />
@@ -591,7 +617,7 @@ function ChatPanel({
         </div>
         {sessions.length > 0 ? (
           <Select value={activeSessionId === null ? "" : activeSessionId} onValueChange={onSelectSession}>
-            <SelectTrigger aria-label={t(locale, "sessionLabel")} className="h-8">
+            <SelectTrigger aria-label={t(locale, "sessionLabel")} className="h-10 sm:h-8">
               <SelectValue placeholder="—" />
             </SelectTrigger>
             <SelectContent>
@@ -611,7 +637,7 @@ function ChatPanel({
               onChange={(event) => setNewTitle(event.target.value)}
               placeholder={t(locale, "newSessionTitlePlaceholder")}
               aria-label={t(locale, "newSessionTitlePlaceholder")}
-              className="h-8"
+              className="h-10 sm:h-8"
             />
             <Button type="submit" size="sm" disabled={newTitle.trim().length === 0}>
               {t(locale, "create")}

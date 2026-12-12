@@ -114,6 +114,21 @@ body {
   ::after {
     border-color: var(--border);
   }
+
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  button,
+  a,
+  label,
+  [role="tab"] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
 }
 
 ::selection {
@@ -305,10 +320,45 @@ body {
   border-radius: 0.5rem;
 }
 
+.markdown-body {
+  max-width: 100%;
+  min-width: 0;
+}
+
 .markdown-body .katex-display {
+  max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   padding: 0.25em 0;
+  overscroll-behavior-x: contain;
+}
+
+.markdown-body :not(.katex-display) > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+}
+
+.markdown-body table,
+.markdown-body pre {
+  overscroll-behavior-x: contain;
+}
+
+@media (max-width: 639px) {
+  .markdown-body h1 {
+    font-size: 1.375rem;
+  }
+
+  .markdown-body h2 {
+    font-size: 1.175rem;
+  }
+
+  .markdown-body th,
+  .markdown-body td {
+    padding: 0.35em 0.55em;
+  }
 }
 
 .markdown-body.markdown-compact {

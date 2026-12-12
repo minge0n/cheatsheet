@@ -46,7 +46,7 @@ const STATUS: Record<
 const FULL_MARKDOWN_TAB = "extracted-markdown";
 
 const SECTION_TAB_CLASSES =
-  "h-auto w-full flex-col items-start justify-start gap-0.5 rounded-md px-2.5 py-1.5 text-left text-sm font-normal text-foreground whitespace-normal hover:bg-muted data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none [&_svg]:size-4";
+  "h-auto w-auto max-w-[15rem] shrink-0 flex-col items-start justify-start gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-left md:w-full md:max-w-none md:border-transparent text-sm font-normal text-foreground whitespace-normal hover:bg-muted data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none [&_svg]:size-4";
 
 function parseProgress(raw: unknown): ProgressUpdate | null {
   if (typeof raw !== "object" || raw === null) {
@@ -317,7 +317,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
               ) : (
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <FileText className="size-4 text-accent-foreground" aria-hidden="true" />
-                  <span className="font-medium text-sm text-foreground">{file.name}</span>
+                  <span className="max-w-full min-w-0 font-medium text-sm break-all text-foreground">{file.name}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {formatFileSize(file.size)}
                   </span>
@@ -406,16 +406,16 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
             orientation="vertical"
             value={activeSectionId}
             onValueChange={setActiveSectionId}
-            className="grid gap-6 md:grid-cols-[14rem_1fr]"
+            className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-[14rem_1fr] md:gap-6"
           >
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1">
               <h3 className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 {t(locale, "sectionsTitle")}
               </h3>
               <ScrollArea className="md:max-h-[calc(100dvh-10rem)]" viewportClassName="md:max-h-[calc(100dvh-10rem)]">
                 <TabsList
                   aria-label={t(locale, "sectionsTitle")}
-                  className="flex h-auto w-full flex-col items-stretch gap-1 border-0 bg-transparent p-0 pr-2.5"
+                  className="flex h-auto w-full flex-row items-stretch gap-1.5 overflow-x-auto overscroll-x-contain border-0 bg-transparent p-0 pb-1.5 md:flex-col md:gap-1 md:overflow-x-visible md:pr-2.5 md:pb-0"
                 >
                   {detail.sections.map((section) => (
                     <TabsTrigger
@@ -437,10 +437,10 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                   ))}
                   {detail.extracted_markdown !== null ? (
                     <>
-                      <Separator className="my-1" />
+                      <Separator className="my-1 hidden md:block" />
                       <TabsTrigger
                         value={FULL_MARKDOWN_TAB}
-                        className={cn(SECTION_TAB_CLASSES, "flex-row items-center gap-2 border border-dashed border-border")}
+                        className={cn(SECTION_TAB_CLASSES, "flex-row items-center gap-2 border border-dashed border-border md:border-border")}
                       >
                         <FileText aria-hidden="true" />
                         {t(locale, "extractedMarkdownTitle")}
@@ -489,8 +489,8 @@ function TextbookCard({
     <Card className="flex h-full flex-col">
       <CardHeader>
         <div className="flex items-start justify-between gap-2">
-          <CardTitle className="line-clamp-2">{textbook.title}</CardTitle>
-          <Badge variant={status.variant}>
+          <CardTitle className="line-clamp-2 min-w-0 break-words">{textbook.title}</CardTitle>
+          <Badge variant={status.variant} className="shrink-0">
             {isActive(textbook) ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
             {t(locale, status.key)}
           </Badge>

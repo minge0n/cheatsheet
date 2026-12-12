@@ -135,11 +135,11 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-border">
-        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3 px-6 py-4">
-          <div className="mr-auto flex flex-col gap-0.5">
+        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3 px-3.5 py-3 sm:px-6 sm:py-4">
+          <div className="mr-auto flex min-w-0 flex-col gap-0.5">
             <p className="text-xs font-medium text-muted-foreground">{t(locale, "onboardingTitle")}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-semibold tracking-tight">{scope === null ? "…" : scope.title}</h1>
+              <h1 className="min-w-0 text-base font-semibold tracking-tight break-words sm:text-lg">{scope === null ? "…" : scope.title}</h1>
               {scope !== null ? (
                 <Badge variant="outline">
                   {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
@@ -147,7 +147,11 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
               ) : null}
             </div>
           </div>
-          <Button onClick={() => void generate()} disabled={generating || sending || !hasUserAnswer}>
+          <Button
+            onClick={() => void generate()}
+            disabled={generating || sending || !hasUserAnswer}
+            className="w-full sm:w-auto"
+          >
             {generating ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
             {t(locale, "generateStudyWorkspace")}
           </Button>
@@ -155,7 +159,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
       </div>
 
       <ScrollArea viewportRef={listRef} className="min-h-0 flex-1">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3.5 py-4 sm:px-6 sm:py-6">
           <Alert variant="muted" role="note">
             <Info aria-hidden="true" />
             <AlertDescription>{t(locale, "onboardingIntro")}</AlertDescription>
@@ -163,7 +167,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
           {messages.map((message) => (
             <div
               key={message.id}
-              className={cn("flex gap-3", message.role === "user" ? "flex-row-reverse" : "")}
+              className={cn("flex min-w-0 gap-2 sm:gap-3", message.role === "user" ? "flex-row-reverse" : "")}
             >
               {message.role !== "user" ? (
                 <span className="mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
@@ -171,11 +175,11 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
                 </span>
               ) : null}
               {message.role === "user" ? (
-                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-3 text-primary-foreground">
+                <div className="max-w-[88%] min-w-0 rounded-2xl rounded-br-md bg-primary px-3.5 py-2.5 text-primary-foreground sm:max-w-[85%] sm:px-4 sm:py-3">
                   <MathMarkdown markdown={message.content_markdown} compact />
                 </div>
               ) : (
-                <Card className="max-w-[85%] rounded-2xl rounded-bl-md px-4 py-3">
+                <Card className="max-w-[88%] min-w-0 rounded-2xl rounded-bl-md px-3.5 py-2.5 sm:max-w-[85%] sm:px-4 sm:py-3">
                   <MathMarkdown markdown={message.content_markdown} compact />
                 </Card>
               )}
@@ -200,7 +204,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
       <Separator />
 
       <form onSubmit={handleSubmit}>
-        <div className="mx-auto flex w-full max-w-3xl items-end gap-2 px-6 py-4">
+        <div className="mx-auto flex w-full max-w-3xl items-end gap-2 px-3.5 py-3 sm:px-6 sm:py-4">
           <Textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -210,7 +214,13 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
             disabled={generating}
             className="resize-none"
           />
-          <Button type="submit" size="icon" disabled={sending || generating || draft.trim().length === 0} aria-label={t(locale, "send")}>
+          <Button
+            type="submit"
+            size="icon"
+            disabled={sending || generating || draft.trim().length === 0}
+            aria-label={t(locale, "send")}
+            className="size-11 shrink-0 sm:size-9"
+          >
             <Send aria-hidden="true" />
           </Button>
         </div>

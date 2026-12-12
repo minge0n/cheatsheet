@@ -2,13 +2,13 @@ import { ArrowRight, GraduationCap, Loader2, Plus, X } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
 import { Link, useNavigate } from "react-router";
 import { ErrorNotice, PageShell } from "../components/page-shell";
+import { formatSectionLabel, SectionDepthTree } from "../components/section-depth-tree";
 import { Badge, type BadgeProps } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../components/ui/card";
 import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { ScrollArea } from "../components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Separator } from "../components/ui/separator";
 import { Switch } from "../components/ui/switch";
@@ -16,13 +16,14 @@ import { Textarea } from "../components/ui/textarea";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { t, type TranslationKey } from "../lib/i18n";
-import type {
-  ExamScopeRecord,
-  ExamScopeSourceInput,
-  TextbookRecord,
-  TextbookSectionRecord,
-  UiLocale,
-} from "../lib/types";
+import {
+  createSectionHierarchy,
+  sectionCheckState,
+  selectedSourceSectionIds,
+  toggleSectionSelection,
+  type SectionHierarchy,
+} from "../lib/section-tree";
+import type { ExamScopeRecord, ExamScopeSourceInput, TextbookRecord, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
 
 const STATUS: Record<
@@ -120,7 +121,7 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
   );
 }
 
-type SelectionState = Record<string, { sections: Array<TextbookSectionRecord> | null; picked: Set<string> }>;
+type SelectionState = Record<string, { hierarchy: SectionHierarchy | null; picked: ReadonlySet<string> }>;
 
 function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: () => void }): ReactElement {
   const formId = useId();
@@ -152,16 +153,17 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
 
       return;
     }
-    setSelected((prev) => ({ ...prev, [id]: { sections: null, picked: new Set() } }));
+    setSelected((prev) => ({ ...prev, [id]: { hierarchy: null, picked: new Set() } }));
     try {
       const detail = await api.getTextbookDetail(id);
+      const hierarchy = createSectionHierarchy(detail.sections);
       setSelected((prev) => {
         const current = prev[id];
         if (current === undefined) {
           return prev;
         }
 
-        return { ...prev, [id]: { ...current, sections: detail.sections } };
+        return { ...prev, [id]: { ...current, hierarchy } };
       });
     } catch (err) {
       setError(errorMessage(err));
@@ -171,15 +173,10 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
   function toggleSection(textbookId: string, sectionId: string, checked: boolean): void {
     setSelected((prev) => {
       const current = prev[textbookId];
-      if (current === undefined) {
+      if (current === undefined || current.hierarchy === null) {
         return prev;
       }
-      const picked = new Set(current.picked);
-      if (checked) {
-        picked.add(sectionId);
-      } else {
-        picked.delete(sectionId);
-      }
+      const picked = toggleSectionSelection(current.hierarchy, current.picked, sectionId, checked);
 
       return { ...prev, [textbookId]: { ...current, picked } };
     });
@@ -199,11 +196,12 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
       if (entry === undefined) {
         continue;
       }
-      if (entry.picked.size === 0) {
+      const sectionIds = entry.hierarchy === null ? [] : selectedSourceSectionIds(entry.hierarchy, entry.picked);
+      if (sectionIds.length === 0) {
         sources.push({ textbook_id: textbookId, section_id: null, start_page: null, end_page: null, note: "" });
         continue;
       }
-      for (const sectionId of entry.picked) {
+      for (const sectionId of sectionIds) {
         sources.push({ textbook_id: textbookId, section_id: sectionId, start_page: null, end_page: null, note: "" });
       }
     }
@@ -289,10 +287,11 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
                 {t(locale, "noCompletedTextbooks")}
               </p>
             ) : (
-              <ul className="grid gap-3 md:grid-cols-2">
+              <ul className="flex flex-col gap-3">
                 {textbooks.map((textbook) => {
                   const entry = selected[textbook.id];
                   const textbookCheckboxId = `${formId}-tb-${textbook.id}`;
+                  const hierarchy = entry === undefined ? null : entry.hierarchy;
 
                   return (
                     <li
@@ -312,44 +311,46 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
                           {textbook.title}
                         </Label>
                       </div>
-                      {entry !== undefined ? (
-                        entry.sections === null ? (
-                          <p className="mt-2 flex items-center gap-2 pl-6 text-xs text-muted-foreground">
-                            <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                            {t(locale, "loading")}
-                          </p>
-                        ) : entry.sections.length > 0 ? (
-                          <>
-                            <Separator className="my-2.5" />
-                            <ScrollArea className="max-h-56" viewportClassName="max-h-56">
-                              <ul className="flex flex-col gap-1.5 pr-3 pl-6">
-                                {entry.sections.map((section) => {
-                                  const sectionCheckboxId = `${textbookCheckboxId}-${section.id}`;
+                      {entry !== undefined && hierarchy === null ? (
+                        <p className="mt-2 flex items-center gap-2 pl-6 text-xs text-muted-foreground">
+                          <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                          {t(locale, "loading")}
+                        </p>
+                      ) : null}
+                      {entry !== undefined && hierarchy !== null && hierarchy.byId.size > 0 ? (
+                        <>
+                          <Separator className="my-2.5" />
+                          <SectionDepthTree
+                            locale={locale}
+                            hierarchy={hierarchy}
+                            viewportClassName="max-h-80"
+                            renderNode={(node) => {
+                              const sectionCheckboxId = `${textbookCheckboxId}-${node.section.id}`;
 
-                                  return (
-                                    <li key={section.id} className="flex items-start gap-2">
-                                      <Checkbox
-                                        id={sectionCheckboxId}
-                                        checked={entry.picked.has(section.id)}
-                                        onCheckedChange={(checked) =>
-                                          toggleSection(textbook.id, section.id, checked === true)
-                                        }
-                                        className="mt-0.5"
-                                      />
-                                      <Label
-                                        htmlFor={sectionCheckboxId}
-                                        className="cursor-pointer leading-snug font-normal"
-                                      >
-                                        {section.chapter_label.length > 0 ? `${section.chapter_label} · ` : ""}
-                                        {section.title}
-                                      </Label>
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </ScrollArea>
-                          </>
-                        ) : null
+                              return (
+                                <div className="flex min-w-0 items-start gap-2">
+                                  <Checkbox
+                                    id={sectionCheckboxId}
+                                    checked={sectionCheckState(hierarchy, entry.picked, node.section.id)}
+                                    onCheckedChange={(checked) =>
+                                      toggleSection(textbook.id, node.section.id, checked === true)
+                                    }
+                                    className="mt-0.5"
+                                  />
+                                  <Label
+                                    htmlFor={sectionCheckboxId}
+                                    className={cn(
+                                      "min-w-0 cursor-pointer leading-snug break-words",
+                                      node.level === 1 ? "font-medium" : "font-normal"
+                                    )}
+                                  >
+                                    {formatSectionLabel(node.section)}
+                                  </Label>
+                                </div>
+                              );
+                            }}
+                          />
+                        </>
                       ) : null}
                     </li>
                   );

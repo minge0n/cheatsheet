@@ -1,8 +1,21 @@
-import { BookOpen, CircleAlert, FileText, Loader2, RefreshCw, Trash2, Upload, X } from "lucide-react";
+import {
+  BookOpen,
+  CircleAlert,
+  FileText,
+  ListTree,
+  Loader2,
+  MoreVertical,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useState,
   type DragEvent,
   type FormEvent,
@@ -10,21 +23,28 @@ import {
 } from "react";
 import { MathMarkdown } from "../components/math-markdown";
 import { ErrorNotice, PageShell } from "../components/page-shell";
+import { formatSectionLabel, SectionDepthTree } from "../components/section-depth-tree";
 import { TooltipIconButton } from "../components/tooltip-icon-button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Badge, type BadgeProps } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Dialog } from "../components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Progress } from "../components/ui/progress";
-import { ScrollArea } from "../components/ui/scroll-area";
 import { Separator } from "../components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { t, type TranslationKey } from "../lib/i18n";
+import { createSectionHierarchy } from "../lib/section-tree";
 import type { TextbookDetail, TextbookRecord, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
 
@@ -44,9 +64,6 @@ const STATUS: Record<
 };
 
 const FULL_MARKDOWN_TAB = "extracted-markdown";
-
-const SECTION_TAB_CLASSES =
-  "h-auto w-auto max-w-[15rem] shrink-0 flex-col items-start justify-start gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-left md:w-full md:max-w-none md:border-transparent text-sm font-normal text-foreground whitespace-normal hover:bg-muted data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none [&_svg]:size-4";
 
 function parseProgress(raw: unknown): ProgressUpdate | null {
   if (typeof raw !== "object" || raw === null) {
@@ -206,7 +223,8 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
     try {
       const loaded = await api.getTextbookDetail(id);
       setDetail(loaded);
-      const first = loaded.sections[0];
+      const firstContent = loaded.sections.find((section) => section.section_kind === "content");
+      const first = firstContent !== undefined ? firstContent : loaded.sections[0];
       setActiveSectionId(first === undefined ? FULL_MARKDOWN_TAB : first.id);
     } catch (err) {
       setDetailOpen(false);
@@ -243,9 +261,9 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
     }
   }
 
-  async function handleRetry(id: string): Promise<void> {
+  async function runAndReload(action: () => Promise<void>): Promise<void> {
     try {
-      await api.retryTextbookExtraction(id);
+      await action();
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -263,6 +281,10 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
 
   const activeSection =
     detail === null ? undefined : detail.sections.find((section) => section.id === activeSectionId);
+  const detailHierarchy = useMemo(
+    () => (detail === null ? null : createSectionHierarchy(detail.sections)),
+    [detail]
+  );
 
   return (
     <PageShell title={t(locale, "navTextbooks")}>
@@ -380,7 +402,9 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                 locale={locale}
                 textbook={textbook}
                 onOpen={() => void openDetail(textbook.id)}
-                onRetry={() => void handleRetry(textbook.id)}
+                onRetry={() => void runAndReload(() => api.retryTextbookExtraction(textbook.id))}
+                onReconsolidate={() => void runAndReload(() => api.reconsolidateTextbook(textbook.id))}
+                onReextract={() => void runAndReload(() => api.retryTextbookExtraction(textbook.id, true))}
                 onDelete={() => void handleDelete(textbook.id)}
               />
             </li>
@@ -402,55 +426,53 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
             {t(locale, "loading")}
           </p>
         ) : (
-          <Tabs
-            orientation="vertical"
-            value={activeSectionId}
-            onValueChange={setActiveSectionId}
-            className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-[14rem_1fr] md:gap-6"
-          >
-            <div className="flex min-w-0 flex-col gap-1">
-              <h3 className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-[18rem_1fr] md:gap-6">
+            <nav aria-label={t(locale, "sectionsTitle")} className="flex min-w-0 flex-col gap-2">
+              <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 {t(locale, "sectionsTitle")}
               </h3>
-              <ScrollArea className="md:max-h-[calc(100dvh-10rem)]" viewportClassName="md:max-h-[calc(100dvh-10rem)]">
-                <TabsList
-                  aria-label={t(locale, "sectionsTitle")}
-                  className="flex h-auto w-full flex-row items-stretch gap-1.5 overflow-x-auto overscroll-x-contain border-0 bg-transparent p-0 pb-1.5 md:flex-col md:gap-1 md:overflow-x-visible md:pr-2.5 md:pb-0"
-                >
-                  {detail.sections.map((section) => (
-                    <TabsTrigger
-                      key={section.id}
-                      value={section.id}
-                      className={SECTION_TAB_CLASSES}
-                    >
-                      <span className="font-medium whitespace-normal">
-                        {section.chapter_label.length > 0 ? `${section.chapter_label} · ` : ""}
-                        {section.title}
-                      </span>
-                      {section.start_page !== null ? (
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {t(locale, "pagesLabel")} {section.start_page}
-                          {section.end_page !== null ? `–${section.end_page}` : ""}
-                        </span>
-                      ) : null}
-                    </TabsTrigger>
-                  ))}
-                  {detail.extracted_markdown !== null ? (
-                    <>
-                      <Separator className="my-1 hidden md:block" />
-                      <TabsTrigger
-                        value={FULL_MARKDOWN_TAB}
-                        className={cn(SECTION_TAB_CLASSES, "flex-row items-center gap-2 border border-dashed border-border md:border-border")}
+              {detailHierarchy !== null && detailHierarchy.byId.size > 0 ? (
+                <SectionDepthTree
+                  locale={locale}
+                  hierarchy={detailHierarchy}
+                  viewportClassName="max-h-72 md:max-h-[calc(100dvh-16rem)]"
+                  renderNode={(node) => {
+                    const active = node.section.id === activeSectionId;
+
+                    return (
+                      <button
+                        type="button"
+                        aria-current={active ? "true" : undefined}
+                        onClick={() => setActiveSectionId(node.section.id)}
+                        className={cn(
+                          "w-full min-w-0 cursor-pointer rounded-md px-2 py-1 text-left text-sm leading-snug break-words transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                          node.level === 1 ? "font-medium" : "font-normal",
+                          active ? "bg-accent text-accent-foreground hover:bg-accent" : ""
+                        )}
                       >
-                        <FileText aria-hidden="true" />
-                        {t(locale, "extractedMarkdownTitle")}
-                      </TabsTrigger>
-                    </>
-                  ) : null}
-                </TabsList>
-              </ScrollArea>
-            </div>
-            <TabsContent value={activeSectionId} className="min-w-0">
+                        {formatSectionLabel(node.section)}
+                      </button>
+                    );
+                  }}
+                />
+              ) : null}
+              {detail.extracted_markdown !== null ? (
+                <>
+                  <Separator />
+                  <Button
+                    variant={activeSectionId === FULL_MARKDOWN_TAB ? "accent" : "outline"}
+                    size="sm"
+                    aria-pressed={activeSectionId === FULL_MARKDOWN_TAB}
+                    onClick={() => setActiveSectionId(FULL_MARKDOWN_TAB)}
+                    className="justify-start"
+                  >
+                    <FileText aria-hidden="true" />
+                    {t(locale, "extractedMarkdownTitle")}
+                  </Button>
+                </>
+              ) : null}
+            </nav>
+            <section className="min-w-0">
               {activeSection !== undefined ? (
                 <MathMarkdown markdown={activeSection.content_markdown} />
               ) : detail.extracted_markdown !== null ? (
@@ -458,8 +480,8 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
               ) : (
                 <p className="text-sm text-muted-foreground">—</p>
               )}
-            </TabsContent>
-          </Tabs>
+            </section>
+          </div>
         )}
       </Dialog>
     </PageShell>
@@ -471,15 +493,20 @@ function TextbookCard({
   textbook,
   onOpen,
   onRetry,
+  onReconsolidate,
+  onReextract,
   onDelete,
 }: {
   locale: UiLocale;
   textbook: TextbookRecord;
   onOpen: () => void;
   onRetry: () => void;
+  onReconsolidate: () => void;
+  onReextract: () => void;
   onDelete: () => void;
 }): ReactElement {
   const status = STATUS[textbook.extraction_status];
+  const canReconsolidate = textbook.extraction_status === "completed" || textbook.total_chunks > 0;
   const percent =
     textbook.total_chunks > 0
       ? Math.round((textbook.completed_chunks / textbook.total_chunks) * 100)
@@ -534,13 +561,36 @@ function TextbookCard({
               {t(locale, "retryExtraction")}
             </Button>
           ) : null}
-          <TooltipIconButton
-            label={t(locale, "deleteTextbook")}
-            onClick={onDelete}
-            className="ml-auto text-muted-foreground hover:text-destructive"
-          >
-            <Trash2 aria-hidden="true" />
-          </TooltipIconButton>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="ml-auto text-muted-foreground"
+                aria-label={t(locale, "moreActions")}
+              >
+                <MoreVertical aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={!canReconsolidate} onSelect={onReconsolidate}>
+                <ListTree aria-hidden="true" />
+                {t(locale, "reconsolidateSections")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onReextract}>
+                <RotateCcw aria-hidden="true" />
+                {t(locale, "reextractFromScratch")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={onDelete}
+                className="text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive"
+              >
+                <Trash2 aria-hidden="true" />
+                {t(locale, "deleteTextbook")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </CardContent>
     </Card>

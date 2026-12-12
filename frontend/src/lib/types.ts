@@ -65,10 +65,15 @@ export type TextbookRecord = {
   error_message: string | null;
 };
 
+export type SectionKind = "content" | "front_matter" | "part" | "appendix" | "answer_key";
+
 export type TextbookSectionRecord = {
   id: string;
   textbook_id: string;
+  parent_section_id: string | null;
   section_index: number;
+  depth: number;
+  section_kind: SectionKind;
   chapter_label: string;
   title: string;
   start_page: number | null;

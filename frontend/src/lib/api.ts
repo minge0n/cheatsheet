@@ -9,6 +9,7 @@ import type {
   ProblemAttemptView,
   ProblemWithAttempts,
   ScratchpadDocument,
+  SectionKind,
   SelectionContext,
   StudyUnitView,
   TextbookDetail,
@@ -76,6 +77,19 @@ function parseModelChoice(v: unknown): ModelChoice {
   }
 
   return "default";
+}
+
+function parseSectionKind(v: unknown): SectionKind {
+  if (
+    v === "front_matter" ||
+    v === "part" ||
+    v === "appendix" ||
+    v === "answer_key"
+  ) {
+    return v;
+  }
+
+  return "content";
 }
 
 function decodeUserSettings(raw: unknown): UserSettings {
@@ -477,7 +491,10 @@ export const api = {
         sections: rawSecs.filter(isObj).map((s) => ({
           id: str(s["id"]),
           textbook_id: str(s["textbook_id"]),
+          parent_section_id: nullableStr(s["parent_section_id"]),
           section_index: num(s["section_index"]),
+          depth: num(s["depth"], 1),
+          section_kind: parseSectionKind(s["section_kind"]),
           chapter_label: str(s["chapter_label"]),
           title: str(s["title"]),
           start_page: nullableNum(s["start_page"]),
@@ -488,9 +505,18 @@ export const api = {
       };
     });
   },
-  retryTextbookExtraction(id: string): Promise<void> {
+  retryTextbookExtraction(id: string, reset = false): Promise<void> {
+    const suffix = reset ? "?reset=true" : "";
+
     return requestJson(
-      `/api/textbooks/${id}/extract`,
+      `/api/textbooks/${id}/extract${suffix}`,
+      { method: "POST" },
+      () => undefined
+    );
+  },
+  reconsolidateTextbook(id: string): Promise<void> {
+    return requestJson(
+      `/api/textbooks/${id}/reconsolidate`,
       { method: "POST" },
       () => undefined
     );

@@ -197,18 +197,43 @@ pub async fn list_exam_scopes(
 async fn load_scope_source_context(pool: &PgPool, exam_scope_id: Uuid) -> anyhow::Result<String> {
     let rows = sqlx::query(
         r#"
-        SELECT t.title AS textbook_title,
+        WITH RECURSIVE selected_tree AS (
+            SELECT src.textbook_id,
+                   s.id AS section_id,
+                   src.start_page AS src_start,
+                   src.end_page AS src_end,
+                   src.note,
+                   src.created_at
+            FROM exam_scope_sources src
+            LEFT JOIN textbook_sections s
+              ON (src.section_id IS NOT NULL AND s.id = src.section_id)
+              OR (src.section_id IS NULL AND s.textbook_id = src.textbook_id AND s.section_kind = 'content')
+            WHERE src.exam_scope_id = $1
+
+            UNION
+
+            SELECT st.textbook_id,
+                   child.id AS section_id,
+                   st.src_start,
+                   st.src_end,
+                   st.note,
+                   st.created_at
+            FROM textbook_sections child
+            JOIN selected_tree st ON child.parent_section_id = st.section_id
+        )
+        SELECT DISTINCT ON (t.id, COALESCE(s.section_index, -1))
+               t.title AS textbook_title,
                s.chapter_label,
                s.title AS section_title,
                s.content_markdown,
-               src.start_page,
-               src.end_page,
-               src.note
-        FROM exam_scope_sources src
-        JOIN textbooks t ON t.id = src.textbook_id
-        LEFT JOIN textbook_sections s ON s.id = src.section_id
-        WHERE src.exam_scope_id = $1
-        ORDER BY src.created_at ASC
+               COALESCE(s.start_page, st.src_start) AS start_page,
+               COALESCE(s.end_page, st.src_end) AS end_page,
+               st.note,
+               s.section_index
+        FROM selected_tree st
+        JOIN textbooks t ON t.id = st.textbook_id
+        LEFT JOIN textbook_sections s ON s.id = st.section_id
+        ORDER BY t.id, COALESCE(s.section_index, -1) ASC
         "#,
     )
     .bind(exam_scope_id)
@@ -393,15 +418,25 @@ pub async fn generate_study_materials(
 
     let candidate_problems = sqlx::query(
         r#"
+        WITH RECURSIVE selected_sections AS (
+            SELECT src.textbook_id, src.section_id
+            FROM exam_scope_sources src
+            WHERE src.exam_scope_id = $1
+
+            UNION
+
+            SELECT ss.textbook_id, child.id AS section_id
+            FROM textbook_sections child
+            JOIN selected_sections ss ON child.parent_section_id = ss.section_id
+        )
         SELECT DISTINCT p.id, p.textbook_id, p.textbook_section_id, p.display_order,
                p.problem_type, p.difficulty, p.prompt_markdown, p.choices_json,
                p.reference_solution_markdown, p.grading_rubric_markdown, p.concept_tags
         FROM problems p
-        JOIN exam_scope_sources src ON src.textbook_id = p.textbook_id
-        WHERE src.exam_scope_id = $1
-          AND p.origin = 'textbook_extracted'
+        JOIN selected_sections ss ON ss.textbook_id = p.textbook_id
+        WHERE p.origin = 'textbook_extracted'
           AND p.exam_scope_id IS NULL
-          AND (src.section_id IS NULL OR p.textbook_section_id = src.section_id)
+          AND (ss.section_id IS NULL OR p.textbook_section_id = ss.section_id)
         ORDER BY p.display_order ASC
         "#,
     )

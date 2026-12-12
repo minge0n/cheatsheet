@@ -174,6 +174,18 @@ const KO = {
   oauthCodePlaceholder: "인증 완료 후 화면에 표시된 코드를 붙여넣으세요",
   submitOauthCode: "인증 코드 제출",
   logoutClaude: "로그아웃",
+  depthFilterLabel: "단원 표시 깊이",
+  depth1Chapters: "1단계 (장)",
+  depth2Sections: "2단계 (절)",
+  depth3Subsections: "3단계 (세부)",
+  showAuxiliarySections: "머리말 · 부록 · 해답 표시",
+  expandAllChapters: "모두 펼치기",
+  collapseAllChapters: "모두 접기",
+  reconsolidateSections: "단원 트리 재정렬",
+  reextractFromScratch: "처음부터 다시 추출",
+  expandChapter: "하위 단원 펼치기",
+  collapseChapter: "하위 단원 접기",
+  moreActions: "더 보기",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -352,6 +364,18 @@ const EN: Record<TranslationKey, string> = {
   oauthCodePlaceholder: "Paste the authorization code shown after signing in",
   submitOauthCode: "Submit Code",
   logoutClaude: "Log out",
+  depthFilterLabel: "Section Depth",
+  depth1Chapters: "Depth 1 (Chapters)",
+  depth2Sections: "Depth 2 (Sections)",
+  depth3Subsections: "Depth 3 (Subsections)",
+  showAuxiliarySections: "Show Preface · Appendix · Answers",
+  expandAllChapters: "Expand All",
+  collapseAllChapters: "Collapse All",
+  reconsolidateSections: "Rebuild Section Tree",
+  reextractFromScratch: "Re-extract from Scratch",
+  expandChapter: "Expand subsections",
+  collapseChapter: "Collapse subsections",
+  moreActions: "More actions",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

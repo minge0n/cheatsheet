@@ -76,6 +76,23 @@ pub fn load_skill(skills_dir: &Path, skill_name: &str) -> anyhow::Result<LoadedS
     })
 }
 
+pub fn compose_extractor_system_prompt(skills: &[LoadedSkill]) -> String {
+    let mut sections = Vec::new();
+    sections.push(
+        "You are a precise academic textbook extraction agent. Transcribe headings, exposition, worked examples, and exercises with lossless LaTeX math.".to_string(),
+    );
+    sections.push(
+        "## Source Textbook Verbatim Language Contract\n- Transcribe every `title`, `content_markdown`, `prompt_markdown`, `choices`, `reference_solution_markdown`, and `grading_rubric_markdown` in the **exact printed language of the source textbook pages**.\n- If a page is printed in Korean, output 100% Korean prose and titles; NEVER translate Korean pages into English or substitute text from an English edition.\n- Keep JSON schema keys, `section_kind` enum values, `chapter_label` numeric identifiers (`1`, `1.1`, `1.1.1`), and `concept_tags` slugs in canonical ASCII.".to_string(),
+    );
+    for skill in skills {
+        sections.push(format!(
+            "## Active Domain Skill: `{}`\n{}",
+            skill.name, skill.body
+        ));
+    }
+    sections.join("\n\n")
+}
+
 pub fn compose_system_prompt(
     base_role_english: &str,
     skills: &[LoadedSkill],

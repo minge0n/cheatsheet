@@ -22,9 +22,9 @@ use crate::study::{
 };
 use crate::textbooks::{
     delete_textbook, extract_textbook_parallel, list_textbook_sections, list_textbooks,
-    register_uploaded_textbook_from_temp_file,
+    reconsolidate_textbook_from_checkpoints, register_uploaded_textbook_from_temp_file,
 };
-use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -429,10 +429,28 @@ async fn post_textbooks_handler(
     ))
 }
 
+#[derive(Deserialize)]
+struct RetryExtractQuery {
+    #[serde(default)]
+    reset: bool,
+}
+
 async fn post_retry_textbook_extract_handler(
     State(state): State<AppState>,
     AxumPath(textbook_id): AxumPath<Uuid>,
+    Query(query): Query<RetryExtractQuery>,
 ) -> Result<Json<Value>, ApiError> {
+    if query.reset {
+        sqlx::query("DELETE FROM textbook_chunk_results WHERE textbook_id = $1")
+            .bind(textbook_id)
+            .execute(&state.pool)
+            .await?;
+        sqlx::query("UPDATE textbooks SET completed_chunks = 0 WHERE id = $1")
+            .bind(textbook_id)
+            .execute(&state.pool)
+            .await?;
+    }
+
     let concurrency = get_user_settings(&state.pool, state.default_user.id)
         .await
         .map(|s| s.extraction_concurrency as usize)
@@ -465,7 +483,21 @@ async fn post_retry_textbook_extract_handler(
         }
     });
 
-    Ok(Json(json!({ "restarted": true, "textbook_id": textbook_id })))
+    Ok(Json(json!({ "restarted": true, "reset": query.reset, "textbook_id": textbook_id })))
+}
+
+async fn post_reconsolidate_textbook_handler(
+    State(state): State<AppState>,
+    AxumPath(textbook_id): AxumPath<Uuid>,
+) -> Result<Json<Value>, ApiError> {
+    let sections =
+        reconsolidate_textbook_from_checkpoints(&state.pool, &state.storage_dir, textbook_id)
+            .await?;
+    Ok(Json(json!({
+        "textbook_id": textbook_id,
+        "sections_count": sections.len(),
+        "sections": sections,
+    })))
 }
 
 async fn delete_textbook_handler(
@@ -924,6 +956,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/textbooks/{id}/extract",
             post(post_retry_textbook_extract_handler),
+        )
+        .route(
+            "/api/textbooks/{id}/reconsolidate",
+            post(post_reconsolidate_textbook_handler),
         )
         .route(
             "/api/textbooks/{id}/progress-sse",

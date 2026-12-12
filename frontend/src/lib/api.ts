@@ -123,6 +123,9 @@ function decodeClaudeStatus(raw: unknown): ClaudeSetupStatus {
     subscription_type: nullableStr(raw["subscription_type"]),
     api_key_configured: bool(raw["api_key_configured"]),
     setup_guidance: nullableStr(raw["setup_guidance"]),
+    claude_config_dir: nullableStr(raw["claude_config_dir"]),
+    awaiting_oauth_code: bool(raw["awaiting_oauth_code"]),
+    pending_auth_url: nullableStr(raw["pending_auth_url"]),
   };
 }
 
@@ -338,9 +341,28 @@ export const api = {
         return {
           started: bool(raw["started"]),
           auth_url: nullableStr(raw["auth_url"]),
+          awaiting_code: bool(raw["awaiting_code"]),
           message: str(raw["message"]),
         };
       }
+    );
+  },
+  submitClaudeLoginCode(code: string): Promise<ClaudeSetupStatus> {
+    return requestJson(
+      "/api/system/claude/login/code",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      },
+      decodeClaudeStatus
+    );
+  },
+  logoutClaude(): Promise<ClaudeSetupStatus> {
+    return requestJson(
+      "/api/system/claude/logout",
+      { method: "POST" },
+      decodeClaudeStatus
     );
   },
   setClaudeApiKey(apiKey: string): Promise<ClaudeSetupStatus> {

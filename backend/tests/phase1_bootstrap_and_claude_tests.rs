@@ -2,7 +2,7 @@ use cheatsheet_backend::agent_runtime::{
     build_claude_cli_args, encode_stream_json_user_input, parse_stream_json_line, AgentInvocation,
     AgentPromptInput, AgentRuntime, AgentStreamEvent, ClaudeCliRuntime, ImageAttachment,
 };
-use cheatsheet_backend::claude_auth::evaluate_claude_status;
+use cheatsheet_backend::claude_auth::{evaluate_claude_status, ClaudeAuthManager};
 use cheatsheet_backend::db::{ensure_default_user, init_db, update_user_preferences};
 use serde_json::json;
 
@@ -186,4 +186,95 @@ async fn passes_dont_ask_permission_mode_and_surfaces_stderr_when_subprocess_exi
         err.to_string().contains("fatal startup refusal from cli"),
         "expected stderr in error, got: {err}"
     );
+}
+
+#[tokio::test]
+async fn manages_dedicated_claude_auth_dir_with_non_hanging_pty_oauth_code_exchange_and_logout() {
+    let temp = tempfile::tempdir().unwrap();
+    let dedicated_dir = temp.path().join("dedicated-claude-auth");
+    let fake_cli = temp.path().join("fake_claude_oauth.sh");
+
+    std::fs::write(
+        &fake_cli,
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then
+  echo "2.1.346 (Claude Code)"
+  exit 0
+fi
+if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
+  if [ -f "$CLAUDE_CONFIG_DIR/.credentials.json" ]; then
+    echo '{"loggedIn":true,"authMethod":"claude.ai","email":"dedicated@cheatsheet.local","subscriptionType":"max"}'
+  else
+    echo '{"loggedIn":false}'
+  fi
+  exit 0
+fi
+if [ "$1" = "auth" ] && [ "$2" = "login" ]; then
+  printf "Opening browser...\nIf the browser didn't open, visit:\nhttps://claude.ai/oauth/authorize?pkce=test123\nPaste code here if prompted > "
+  read -r CODE
+  if [ "$CODE" = "valid-oauth-code-777" ]; then
+    mkdir -p "$CLAUDE_CONFIG_DIR"
+    echo '{"token":"ok"}' > "$CLAUDE_CONFIG_DIR/.credentials.json"
+    echo "Login successful"
+    exit 0
+  fi
+  exit 1
+fi
+if [ "$1" = "auth" ] && [ "$2" = "logout" ]; then
+  rm -f "$CLAUDE_CONFIG_DIR/.credentials.json"
+  exit 0
+fi
+exit 1
+"#,
+    )
+    .unwrap();
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&fake_cli).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&fake_cli, perms).unwrap();
+    }
+
+    let manager = ClaudeAuthManager::new(
+        fake_cli.to_string_lossy().to_string(),
+        dedicated_dir.clone(),
+    );
+
+    let initial = manager.probe_status(None).await;
+    assert!(!initial.authenticated);
+
+    let login = manager
+        .start_oauth_login()
+        .await
+        .expect("start login without hanging");
+    assert!(login.started);
+    assert!(login.awaiting_code);
+    assert_eq!(
+        login.auth_url.as_deref(),
+        Some("https://claude.ai/oauth/authorize?pkce=test123")
+    );
+
+    let mid_status = manager.probe_status(None).await;
+    assert!(mid_status.awaiting_oauth_code);
+    assert_eq!(
+        mid_status.pending_auth_url.as_deref(),
+        Some("https://claude.ai/oauth/authorize?pkce=test123")
+    );
+
+    let after_code = manager
+        .submit_oauth_code("valid-oauth-code-777", None)
+        .await
+        .expect("submit pasted oauth code");
+    assert!(after_code.authenticated);
+    assert_eq!(
+        after_code.email.as_deref(),
+        Some("dedicated@cheatsheet.local")
+    );
+    assert!(dedicated_dir.join(".credentials.json").exists());
+
+    let after_logout = manager.logout(None).await.expect("logout dedicated auth");
+    assert!(!after_logout.authenticated);
+    assert!(!dedicated_dir.join(".credentials.json").exists());
 }

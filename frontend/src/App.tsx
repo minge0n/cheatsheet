@@ -1,9 +1,31 @@
-import { BookMarked, Languages, Monitor, Moon, NotebookPen, Settings, Sun } from "lucide-react";
+import {
+  BookMarked,
+  CircleAlert,
+  Languages,
+  Monitor,
+  Moon,
+  NotebookPen,
+  Settings,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router";
 import { ClaudeSetupBanner } from "./components/claude-setup-banner";
 import { ScratchpadDialog } from "./components/scratchpad-dialog";
+import { Alert, AlertDescription } from "./components/ui/alert";
 import { Button } from "./components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
+import { Separator } from "./components/ui/separator";
+import { TooltipProvider } from "./components/ui/tooltip";
 import { api } from "./lib/api";
 import { errorMessage } from "./lib/format";
 import { t, type TranslationKey } from "./lib/i18n";
@@ -23,11 +45,29 @@ const NAV_ITEMS: Array<{ to: string; key: TranslationKey }> = [
   { to: "/problem-bank", key: "navProblemBank" },
 ];
 
-const THEME_OPTIONS: Array<{ value: ThemePreference; key: TranslationKey; icon: typeof Sun }> = [
-  { value: "light", key: "themeLight", icon: Sun },
-  { value: "dark", key: "themeDark", icon: Moon },
-  { value: "system", key: "themeSystem", icon: Monitor },
+const THEME_ICONS: Record<ThemePreference, LucideIcon> = {
+  light: Sun,
+  dark: Moon,
+  system: Monitor,
+};
+
+const THEME_OPTIONS: Array<{ value: ThemePreference; key: TranslationKey }> = [
+  { value: "light", key: "themeLight" },
+  { value: "dark", key: "themeDark" },
+  { value: "system", key: "themeSystem" },
 ];
+
+function parseLocaleValue(value: string): UiLocale {
+  return value === "en" ? "en" : "ko";
+}
+
+function parseThemeValue(value: string): ThemePreference {
+  if (value === "light" || value === "dark") {
+    return value;
+  }
+
+  return "system";
+}
 
 export function App(): ReactElement {
   const [locale, setLocale] = useState<UiLocale>("ko");
@@ -109,6 +149,35 @@ export function App(): ReactElement {
     }
   }
 
+  async function handleSubmitOauthCode(code: string): Promise<void> {
+    setClaudeBusy(true);
+    try {
+      const status = await api.submitClaudeLoginCode(code);
+      setClaudeStatus(status);
+      setClaudeError(null);
+      if (status.authenticated) {
+        setAuthUrl(null);
+      }
+    } catch (err) {
+      setClaudeError(errorMessage(err));
+    } finally {
+      setClaudeBusy(false);
+    }
+  }
+
+  async function handleLogout(): Promise<void> {
+    setClaudeBusy(true);
+    try {
+      setClaudeStatus(await api.logoutClaude());
+      setAuthUrl(null);
+      setClaudeError(null);
+    } catch (err) {
+      setClaudeError(errorMessage(err));
+    } finally {
+      setClaudeBusy(false);
+    }
+  }
+
   async function handleSaveApiKey(apiKey: string): Promise<void> {
     setClaudeBusy(true);
     try {
@@ -143,159 +212,171 @@ export function App(): ReactElement {
         onLoginClick={() => void handleLogin()}
         onRecheck={() => void refreshClaude()}
         onSaveApiKey={(apiKey) => void handleSaveApiKey(apiKey)}
+        onSubmitOauthCode={(code) => void handleSubmitOauthCode(code)}
       />
     );
+  const ActiveThemeIcon = THEME_ICONS[theme];
   const authenticated = claudeStatus !== null && claudeStatus.authenticated;
 
   return (
-    <div className="flex h-dvh flex-col bg-background text-foreground">
-      <header className="z-20 shrink-0 border-b border-border bg-background/85 backdrop-blur">
-        <div className="flex h-14 items-center gap-4 px-4 lg:px-6">
-          <NavLink to="/scopes" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="inline-flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <BookMarked className="size-4" aria-hidden="true" />
-            </span>
-            <span className="hidden sm:inline">{t(locale, "appName")}</span>
-          </NavLink>
-          <nav aria-label={t(locale, "mainNavigation")} className="flex min-w-0 items-center gap-1 overflow-x-auto">
-            {NAV_ITEMS.map((item) => (
+    <TooltipProvider>
+      <div className="flex h-dvh flex-col bg-background text-foreground">
+        <header className="z-20 shrink-0 border-b border-border bg-background/85 backdrop-blur">
+          <div className="flex h-14 items-center gap-4 px-4 lg:px-6">
+            <NavLink to="/scopes" className="flex items-center gap-2 font-semibold tracking-tight">
+              <span className="inline-flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                <BookMarked className="size-4" aria-hidden="true" />
+              </span>
+              <span className="hidden sm:inline">{t(locale, "appName")}</span>
+            </NavLink>
+            <nav aria-label={t(locale, "mainNavigation")} className="flex min-w-0 items-center gap-1 overflow-x-auto">
+              {NAV_ITEMS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    cn(
+                      "shrink-0 rounded-md px-3 py-1.5 text-sm transition-colors",
+                      isActive
+                        ? "bg-muted font-medium text-foreground"
+                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                    )
+                  }
+                >
+                  {t(locale, item.key)}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setMemoryOpen(true)}>
+                <NotebookPen aria-hidden="true" />
+                <span className="hidden md:inline">{t(locale, "globalMemory")}</span>
+              </Button>
               <NavLink
-                key={item.to}
-                to={item.to}
+                to="/settings"
                 className={({ isActive }) =>
                   cn(
-                    "shrink-0 rounded-md px-3 py-1.5 text-sm transition-colors",
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors",
                     isActive
                       ? "bg-muted font-medium text-foreground"
                       : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                   )
                 }
               >
-                {t(locale, item.key)}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setMemoryOpen(true)}>
-              <NotebookPen aria-hidden="true" />
-              <span className="hidden md:inline">{t(locale, "globalMemory")}</span>
-            </Button>
-            <NavLink
-              to="/settings"
-              className={({ isActive }) =>
-                cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors",
-                  isActive
-                    ? "bg-muted font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                )
-              }
-            >
-              <Settings className="size-4" aria-hidden="true" />
-              <span className="hidden sm:inline">{t(locale, "navSettings")}</span>
-              {claudeStatus !== null ? (
-                <span
-                  aria-label={
-                    authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
-                  }
-                  className={cn(
-                    "size-2 rounded-full",
-                    authenticated ? "bg-emerald-500" : "bg-amber-500"
-                  )}
-                />
-              ) : null}
-            </NavLink>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => persistPreferences(locale === "ko" ? "en" : "ko", theme)}
-              aria-label={t(locale, "localeLabel")}
-              title={t(locale, "localeLabel")}
-            >
-              <Languages aria-hidden="true" />
-              <span className="font-mono text-xs">{locale === "ko" ? "EN" : "KO"}</span>
-            </Button>
-            <div
-              role="radiogroup"
-              aria-label={t(locale, "themeLabel")}
-              className="inline-flex rounded-md border border-border bg-muted p-0.5"
-            >
-              {THEME_OPTIONS.map((option) => {
-                const Icon = option.icon;
-                const active = theme === option.value;
-
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    aria-label={t(locale, option.key)}
-                    title={t(locale, option.key)}
-                    onClick={() => persistPreferences(locale, option.value)}
+                <Settings className="size-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{t(locale, "navSettings")}</span>
+                {claudeStatus !== null ? (
+                  <span
+                    aria-label={
+                      authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
+                    }
                     className={cn(
-                      "inline-flex size-7 cursor-pointer items-center justify-center rounded transition-colors",
-                      active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                      "size-2 rounded-full",
+                      authenticated ? "bg-emerald-500" : "bg-amber-500"
                     )}
+                  />
+                ) : null}
+              </NavLink>
+              <Separator orientation="vertical" className="h-5" />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${t(locale, "localeLabel")} · ${t(locale, "themeLabel")}`}
                   >
-                    <Icon className="size-3.5" aria-hidden="true" />
-                  </button>
-                );
-              })}
+                    <Languages aria-hidden="true" />
+                    <span className="font-mono text-xs uppercase">{locale}</span>
+                    <ActiveThemeIcon aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuLabel>{t(locale, "localeLabel")}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={locale}
+                    onValueChange={(value) => persistPreferences(parseLocaleValue(value), theme)}
+                  >
+                    <DropdownMenuRadioItem value="ko">{t(locale, "languageKo")}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="en">{t(locale, "languageEn")}</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>{t(locale, "themeLabel")}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={theme}
+                    onValueChange={(value) => persistPreferences(locale, parseThemeValue(value))}
+                  >
+                    {THEME_OPTIONS.map((option) => {
+                      const Icon = THEME_ICONS[option.value];
+
+                      return (
+                        <DropdownMenuRadioItem key={option.value} value={option.value}>
+                          <Icon aria-hidden="true" />
+                          {t(locale, option.key)}
+                        </DropdownMenuRadioItem>
+                      );
+                    })}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
-        </div>
-        {!authenticated && banner !== null ? <div className="px-4 pb-3 lg:px-6">{banner}</div> : null}
-        {claudeError !== null ? (
-          <p role="alert" className="px-4 pb-2 text-xs text-destructive lg:px-6">
-            {claudeError}
-          </p>
-        ) : null}
-      </header>
+          {!authenticated && banner !== null ? <div className="px-4 pb-3 lg:px-6">{banner}</div> : null}
+          {claudeError !== null ? (
+            <div className="px-4 pb-3 lg:px-6">
+              <Alert variant="destructive" className="py-2 text-xs">
+                <CircleAlert aria-hidden="true" />
+                <AlertDescription className="text-xs">{claudeError}</AlertDescription>
+              </Alert>
+            </div>
+          ) : null}
+        </header>
 
-      <main className="min-h-0 flex-1">
-        <Routes>
-          <Route path="/" element={<Navigate to="/scopes" replace />} />
-          <Route path="/textbooks" element={<TextbooksPage locale={locale} />} />
-          <Route path="/scopes" element={<ScopesPage locale={locale} />} />
-          <Route path="/scopes/:scopeId/onboarding" element={<OnboardingPage locale={locale} />} />
-          <Route
-            path="/scopes/:scopeId/study"
-            element={<StudyPage locale={locale} resolvedTheme={resolvedTheme} />}
-          />
-          <Route path="/problem-bank" element={<ProblemBankPage locale={locale} />} />
-          <Route
-            path="/settings"
-            element={
-              <SettingsPage
-                locale={locale}
-                theme={theme}
-                claudeStatus={claudeStatus}
-                authUrl={authUrl}
-                claudeBusy={claudeBusy}
-                onLoginClick={() => void handleLogin()}
-                onRecheckClaude={() => void refreshClaude()}
-                onSaveApiKey={(apiKey) => void handleSaveApiKey(apiKey)}
-                onOpenUserMemory={() => setMemoryOpen(true)}
-                onSettingsSaved={(updated) => {
-                  setLocale(updated.ui_locale);
-                  setTheme(updated.theme);
-                }}
-              />
-            }
-          />
-          <Route path="*" element={<Navigate to="/scopes" replace />} />
-        </Routes>
-      </main>
+        <main className="min-h-0 flex-1">
+          <Routes>
+            <Route path="/" element={<Navigate to="/scopes" replace />} />
+            <Route path="/textbooks" element={<TextbooksPage locale={locale} />} />
+            <Route path="/scopes" element={<ScopesPage locale={locale} />} />
+            <Route path="/scopes/:scopeId/onboarding" element={<OnboardingPage locale={locale} />} />
+            <Route
+              path="/scopes/:scopeId/study"
+              element={<StudyPage locale={locale} resolvedTheme={resolvedTheme} />}
+            />
+            <Route path="/problem-bank" element={<ProblemBankPage locale={locale} />} />
+            <Route
+              path="/settings"
+              element={
+                <SettingsPage
+                  locale={locale}
+                  theme={theme}
+                  claudeStatus={claudeStatus}
+                  authUrl={authUrl}
+                  claudeBusy={claudeBusy}
+                  onLoginClick={() => void handleLogin()}
+                  onSubmitOauthCode={(code) => void handleSubmitOauthCode(code)}
+                  onLogoutClaude={() => void handleLogout()}
+                  onRecheckClaude={() => void refreshClaude()}
+                  onSaveApiKey={(apiKey) => void handleSaveApiKey(apiKey)}
+                  onOpenUserMemory={() => setMemoryOpen(true)}
+                  onSettingsSaved={(updated) => {
+                    setLocale(updated.ui_locale);
+                    setTheme(updated.theme);
+                  }}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to="/scopes" replace />} />
+          </Routes>
+        </main>
 
-      <ScratchpadDialog
-        locale={locale}
-        open={memoryOpen}
-        onOpenChange={setMemoryOpen}
-        title={t(locale, "globalMemory")}
-        load={loadUserScratchpad}
-        save={saveUserScratchpad}
-      />
-    </div>
+        <ScratchpadDialog
+          locale={locale}
+          open={memoryOpen}
+          onOpenChange={setMemoryOpen}
+          title={t(locale, "globalMemory")}
+          load={loadUserScratchpad}
+          save={saveUserScratchpad}
+        />
+      </div>
+    </TooltipProvider>
   );
 }

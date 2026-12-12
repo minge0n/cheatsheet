@@ -202,6 +202,7 @@ pub fn parse_stream_json_line(line: &str) -> anyhow::Result<Vec<AgentStreamEvent
 #[derive(Debug, Clone)]
 pub struct ClaudeCliRuntime {
     pub claude_bin: String,
+    pub claude_config_dir: Option<std::path::PathBuf>,
     pub api_key_override: std::sync::Arc<tokio::sync::RwLock<Option<String>>>,
 }
 
@@ -209,8 +210,14 @@ impl ClaudeCliRuntime {
     pub fn new(claude_bin: impl Into<String>) -> Self {
         Self {
             claude_bin: claude_bin.into(),
+            claude_config_dir: None,
             api_key_override: std::sync::Arc::new(tokio::sync::RwLock::new(None)),
         }
+    }
+
+    pub fn with_config_dir(mut self, dir: std::path::PathBuf) -> Self {
+        self.claude_config_dir = Some(dir);
+        self
     }
 
     pub async fn set_api_key(&self, api_key: Option<String>) {
@@ -232,6 +239,10 @@ impl AgentRuntime for ClaudeCliRuntime {
     ) -> anyhow::Result<AgentCompletion> {
         let mut cmd = Command::new(&self.claude_bin);
         cmd.args(build_claude_cli_args(&invocation));
+
+        if let Some(cfg_dir) = &self.claude_config_dir {
+            cmd.env("CLAUDE_CONFIG_DIR", cfg_dir);
+        }
 
         if let Some(api_key) = self.get_api_key().await {
             cmd.env("ANTHROPIC_API_KEY", api_key);

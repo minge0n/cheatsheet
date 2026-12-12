@@ -48,6 +48,43 @@ describe("ClaudeSetupBanner", () => {
     await user.click(screen.getByRole("button", { name: /API 키 저장/ }));
     expect(onSaveApiKey).toHaveBeenCalledWith("sk-ant-test-123");
   });
+
+  it("lets the user paste the OAuth authorization code from the banner while login awaits it", async () => {
+    const user = userEvent.setup();
+    const onSubmitOauthCode = vi.fn();
+
+    render(
+      <ClaudeSetupBanner
+        locale="ko"
+        status={{
+          cli_installed: true,
+          cli_version: "2.1.346",
+          authenticated: false,
+          auth_method: null,
+          email: null,
+          subscription_type: null,
+          api_key_configured: false,
+          setup_guidance: null,
+          awaiting_oauth_code: true,
+          pending_auth_url: "https://claude.ai/oauth/authorize?pkce=1",
+        }}
+        authUrl={null}
+        busy={false}
+        onLoginClick={vi.fn()}
+        onRecheck={vi.fn()}
+        onSaveApiKey={vi.fn()}
+        onSubmitOauthCode={onSubmitOauthCode}
+      />
+    );
+
+    expect(screen.getByRole("link", { name: /인증 페이지/ })).toHaveAttribute(
+      "href",
+      "https://claude.ai/oauth/authorize?pkce=1"
+    );
+    await user.type(screen.getByPlaceholderText(/화면에 표시된 코드/), "  banner-code-1  ");
+    await user.click(screen.getByRole("button", { name: /인증 코드 제출/ }));
+    expect(onSubmitOauthCode).toHaveBeenCalledWith("banner-code-1");
+  });
 });
 
 describe("ProblemCard", () => {

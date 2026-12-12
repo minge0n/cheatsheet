@@ -1,5 +1,6 @@
 import {
   Bot,
+  CircleAlert,
   Loader2,
   MessageSquarePlus,
   MessageSquareQuote,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -40,10 +42,16 @@ import { cn } from "../lib/utils";
 import { GenerativeSandbox } from "./generative-sandbox";
 import { MathMarkdown } from "./math-markdown";
 import { ProblemCard } from "./problem-card";
+import { TooltipIconButton } from "./tooltip-icon-button";
+import { Alert, AlertDescription } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { NativeSelect } from "./ui/select";
+import { Label } from "./ui/label";
+import { ScrollArea } from "./ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Separator } from "./ui/separator";
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { Textarea } from "./ui/textarea";
 
 export type StudyWorkspaceViewProps = {
@@ -71,6 +79,10 @@ export type StudyWorkspaceViewProps = {
 };
 
 type ProblemFilter = "all" | "recommended";
+
+function parseProblemFilter(value: string): ProblemFilter {
+  return value === "recommended" ? "recommended" : "all";
+}
 
 type FloatingSelection = {
   context: SelectionContext;
@@ -114,6 +126,7 @@ export function StudyWorkspaceView({
     () => [...units].sort((a, b) => a.unit_index - b.unit_index),
     [units]
   );
+  const idPrefix = useId();
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [filter, setFilter] = useState<ProblemFilter>("all");
   const [switchingRevision, setSwitchingRevision] = useState(false);
@@ -294,85 +307,66 @@ export function StudyWorkspaceView({
             <Badge variant="outline">
               {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
             </Badge>
-            <div
-              role="group"
-              aria-label={t(locale, "problemFilterLabel")}
-              className="inline-flex rounded-md border border-border bg-muted p-0.5"
-            >
-              {(["all", "recommended"] satisfies Array<ProblemFilter>).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={filter === value}
-                  onClick={() => setFilter(value)}
-                  className={cn(
-                    "h-7 cursor-pointer rounded px-2.5 text-xs font-medium transition-colors",
-                    filter === value
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {value === "all" ? t(locale, "allProblems") : t(locale, "recommendedOnly")}
-                </button>
-              ))}
-            </div>
+            <Tabs value={filter} onValueChange={(value) => setFilter(parseProblemFilter(value))}>
+              <TabsList aria-label={t(locale, "problemFilterLabel")}>
+                <TabsTrigger value="all">{t(locale, "allProblems")}</TabsTrigger>
+                <TabsTrigger value="recommended">{t(locale, "recommendedOnly")}</TabsTrigger>
+              </TabsList>
+            </Tabs>
             <Button variant="outline" size="sm" onClick={onOpenExamScratchpad}>
               <NotebookPen aria-hidden="true" />
               {t(locale, "examMemory")}
             </Button>
           </div>
 
-          {sortedUnits.length > 0 ? (
+          {activeUnit !== null ? (
             <div className="flex flex-wrap items-center gap-3">
-              <div
-                role="tablist"
-                aria-label={t(locale, "unitsLabel")}
-                className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto"
+              <Tabs
+                value={activeUnit.id}
+                onValueChange={setSelectedUnitId}
+                className="min-w-0 flex-1"
               >
-                {sortedUnits.map((unit) => {
-                  const selected = activeUnit !== null && activeUnit.id === unit.id;
-
-                  return (
-                    <button
+                <TabsList
+                  aria-label={t(locale, "unitsLabel")}
+                  className="h-auto w-full max-w-full justify-start gap-1 overflow-x-auto border-0 bg-transparent p-0"
+                >
+                  {sortedUnits.map((unit) => (
+                    <TabsTrigger
                       key={unit.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => setSelectedUnitId(unit.id)}
-                      className={cn(
-                        "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition-colors",
-                        selected
-                          ? "bg-accent font-medium text-accent-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                      )}
+                      value={unit.id}
+                      className="h-8 rounded-md px-2.5 text-sm font-normal text-muted-foreground hover:bg-muted data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-accent-foreground data-[state=active]:shadow-none"
                     >
-                      <span className="font-mono text-[11px] tabular-nums opacity-70">
-                        {unit.unit_index + 1}
-                      </span>
+                      <span className="font-mono text-[11px] tabular-nums opacity-70">{unit.unit_index + 1}</span>
                       {unit.title}
-                    </button>
-                  );
-                })}
-              </div>
-              {activeUnit !== null && activeUnit.revisions.length > 0 ? (
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  {t(locale, "revisionLabel")}
-                  <NativeSelect
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+              {activeUnit.revisions.length > 0 ? (
+                <div className="flex items-center gap-2">
+                  <Label htmlFor={`${idPrefix}-revision`} className="text-xs font-normal text-muted-foreground">
+                    {t(locale, "revisionLabel")}
+                  </Label>
+                  <Select
                     value={String(activeUnit.active_revision_number)}
-                    onChange={(event) => void handleRevisionChange(event.target.value)}
+                    onValueChange={(value) => void handleRevisionChange(value)}
                     disabled={switchingRevision}
-                    className="w-40"
                   >
-                    {[...activeUnit.revisions]
-                      .sort((a, b) => b.revision_number - a.revision_number)
-                      .map((rev) => (
-                        <option key={rev.revision_number} value={String(rev.revision_number)}>
-                          v{rev.revision_number}
-                        </option>
-                      ))}
-                  </NativeSelect>
+                    <SelectTrigger id={`${idPrefix}-revision`} className="h-8 w-28">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[...activeUnit.revisions]
+                        .sort((a, b) => b.revision_number - a.revision_number)
+                        .map((rev) => (
+                          <SelectItem key={rev.revision_number} value={String(rev.revision_number)}>
+                            v{rev.revision_number}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                   {switchingRevision ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-                </label>
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -384,12 +378,12 @@ export function StudyWorkspaceView({
           ) : null}
         </div>
 
-        <div
-          ref={leftPaneRef}
+        <ScrollArea
+          viewportRef={leftPaneRef}
           onMouseUp={captureSelection}
           onKeyUp={captureSelection}
-          onScroll={() => setFloating(null)}
-          className="min-h-0 flex-1 overflow-y-auto"
+          onViewportScroll={() => setFloating(null)}
+          className="min-h-0 flex-1"
         >
           <article className="mx-auto w-full max-w-3xl px-6 py-8">
             {activeUnit === null ? (
@@ -419,7 +413,8 @@ export function StudyWorkspaceView({
             )}
 
             {visibleRemaining.length > 0 ? (
-              <section className="mt-12 border-t border-border pt-6">
+              <section className="mt-12 flex flex-col">
+                <Separator className="mb-6" />
                 <h2 className="text-base font-semibold tracking-tight">{t(locale, "moreProblems")}</h2>
                 {visibleRemaining.map(renderProblem)}
               </section>
@@ -431,7 +426,7 @@ export function StudyWorkspaceView({
               </p>
             ) : null}
           </article>
-        </div>
+        </ScrollArea>
 
         {floating !== null ? (
           <div
@@ -584,39 +579,29 @@ function ChatPanel({
         <div className="flex items-center gap-2">
           <Bot className="size-4 text-accent-foreground" aria-hidden="true" />
           <h2 className="mr-auto text-sm font-semibold">{t(locale, "aiTutorTitle")}</h2>
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <TooltipIconButton
+            label={t(locale, "newChatSession")}
             onClick={() => setCreating((open) => !open)}
-            aria-label={t(locale, "newChatSession")}
-            title={t(locale, "newChatSession")}
           >
             <MessageSquarePlus aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onCollapse}
-            aria-label={t(locale, "collapseChat")}
-            title={t(locale, "collapseChat")}
-          >
+          </TooltipIconButton>
+          <TooltipIconButton label={t(locale, "collapseChat")} onClick={onCollapse}>
             <PanelRightClose aria-hidden="true" />
-          </Button>
+          </TooltipIconButton>
         </div>
         {sessions.length > 0 ? (
-          <NativeSelect
-            aria-label={t(locale, "sessionLabel")}
-            value={activeSessionId === null ? "" : activeSessionId}
-            onChange={(event) => onSelectSession(event.target.value)}
-            className="w-full"
-          >
-            {activeSessionId === null ? <option value="">—</option> : null}
-            {sessions.map((session) => (
-              <option key={session.id} value={session.id}>
-                {session.title}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select value={activeSessionId === null ? "" : activeSessionId} onValueChange={onSelectSession}>
+            <SelectTrigger aria-label={t(locale, "sessionLabel")} className="h-8">
+              <SelectValue placeholder="—" />
+            </SelectTrigger>
+            <SelectContent>
+              {sessions.map((session) => (
+                <SelectItem key={session.id} value={session.id}>
+                  {session.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         ) : null}
         {creating ? (
           <form onSubmit={(event) => void handleCreate(event)} className="flex gap-2">
@@ -635,29 +620,31 @@ function ChatPanel({
         ) : null}
       </header>
 
-      <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
-        {messages.length === 0 ? (
-          <p className="m-auto max-w-64 text-center text-sm text-pretty text-muted-foreground">
-            {activeSessionId === null ? t(locale, "noSessionHint") : t(locale, "emptyChat")}
-          </p>
-        ) : (
-          messages.map((message) => (
-            <ChatBubble
-              key={message.id}
-              locale={locale}
-              resolvedTheme={resolvedTheme}
-              message={message}
-              onSendPrompt={(text) => void onSendMessage(text, null)}
-            />
-          ))
-        )}
-        {sending ? (
-          <p className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
-            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            {t(locale, "aiThinking")}
-          </p>
-        ) : null}
-      </div>
+      <ScrollArea viewportRef={listRef} className="min-h-0 flex-1">
+        <div className="flex min-h-full flex-col gap-4 px-4 py-4">
+          {messages.length === 0 ? (
+            <p className="mx-auto max-w-64 py-16 text-center text-sm text-pretty text-muted-foreground">
+              {activeSessionId === null ? t(locale, "noSessionHint") : t(locale, "emptyChat")}
+            </p>
+          ) : (
+            messages.map((message) => (
+              <ChatBubble
+                key={message.id}
+                locale={locale}
+                resolvedTheme={resolvedTheme}
+                message={message}
+                onSendPrompt={(text) => void onSendMessage(text, null)}
+              />
+            ))
+          )}
+          {sending ? (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              {t(locale, "aiThinking")}
+            </p>
+          ) : null}
+        </div>
+      </ScrollArea>
 
       <form
         onSubmit={(event) => {
@@ -672,20 +659,20 @@ function ChatPanel({
             <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-wrap text-muted-foreground">
               {pendingQuote.quoted_markdown}
             </p>
-            <button
-              type="button"
+            <TooltipIconButton
+              label={t(locale, "removeQuote")}
               onClick={onClearQuote}
-              aria-label={t(locale, "removeQuote")}
-              className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+              className="size-5 text-muted-foreground hover:bg-background [&_svg]:size-3"
             >
-              <X className="size-3" aria-hidden="true" />
-            </button>
+              <X aria-hidden="true" />
+            </TooltipIconButton>
           </div>
         ) : null}
         {error !== null ? (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
+          <Alert variant="destructive" className="py-2">
+            <CircleAlert aria-hidden="true" />
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
         ) : null}
         <div className="flex items-end gap-2">
           <Textarea

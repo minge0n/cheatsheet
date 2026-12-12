@@ -4,6 +4,7 @@ use axum::http::{Request, StatusCode};
 use cheatsheet_backend::agent_runtime::{
     AgentCompletion, AgentInvocation, AgentRuntime, AgentStreamEvent, ClaudeCliRuntime,
 };
+use cheatsheet_backend::claude_auth::ClaudeAuthManager;
 use cheatsheet_backend::db::{ensure_default_user, init_db};
 use cheatsheet_backend::server::{build_router, AppState};
 use http_body_util::BodyExt;
@@ -38,12 +39,14 @@ async fn serves_user_preferences_scratchpads_and_mcp_endpoints_over_http() {
     let default_user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();
 
+    let claude_dir = temp.path().join("claude-auth");
     let state = AppState {
         pool,
         default_user,
         storage_dir: temp.path().to_path_buf(),
         skills_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills"),
-        claude_cli: ClaudeCliRuntime::new("claude"),
+        claude_cli: ClaudeCliRuntime::new("claude").with_config_dir(claude_dir.clone()),
+        claude_auth: ClaudeAuthManager::new("claude", claude_dir),
         agent_runtime: Arc::new(DummyRuntime),
         mcp_self_url: "http://127.0.0.1:8080/api/mcp".to_string(),
     };
@@ -109,12 +112,14 @@ async fn accepts_large_textbook_uploads_over_previous_80mb_cap() {
     let default_user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();
 
+    let claude_dir = temp.path().join("claude-auth");
     let state = AppState {
         pool: pool.clone(),
         default_user,
         storage_dir: temp.path().to_path_buf(),
         skills_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills"),
-        claude_cli: ClaudeCliRuntime::new("claude"),
+        claude_cli: ClaudeCliRuntime::new("claude").with_config_dir(claude_dir.clone()),
+        claude_auth: ClaudeAuthManager::new("claude", claude_dir),
         agent_runtime: Arc::new(DummyRuntime),
         mcp_self_url: "http://127.0.0.1:8080/api/mcp".to_string(),
     };

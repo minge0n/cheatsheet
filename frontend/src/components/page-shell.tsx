@@ -1,4 +1,6 @@
+import { CircleAlert } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
+import { Alert, AlertDescription } from "./ui/alert";
 
 export type PageShellProps = {
   title: string;
@@ -32,11 +34,9 @@ export function ErrorNotice({ message }: { message: string | null }): ReactEleme
   }
 
   return (
-    <p
-      role="alert"
-      className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-    >
-      {message}
-    </p>
+    <Alert variant="destructive">
+      <CircleAlert aria-hidden="true" />
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
   );
 }

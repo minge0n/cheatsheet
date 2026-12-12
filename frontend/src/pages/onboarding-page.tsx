@@ -1,9 +1,14 @@
-import { Bot, Loader2, Send, Sparkles } from "lucide-react";
+import { Bot, Info, Loader2, Send, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
 import { useNavigate, useParams } from "react-router";
 import { MathMarkdown } from "../components/math-markdown";
 import { ErrorNotice } from "../components/page-shell";
+import { Alert, AlertDescription } from "../components/ui/alert";
+import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { ScrollArea } from "../components/ui/scroll-area";
+import { Separator } from "../components/ui/separator";
 import { Textarea } from "../components/ui/textarea";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
@@ -133,7 +138,14 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
         <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3 px-6 py-4">
           <div className="mr-auto flex flex-col gap-0.5">
             <p className="text-xs font-medium text-muted-foreground">{t(locale, "onboardingTitle")}</p>
-            <h1 className="text-lg font-semibold tracking-tight">{scope === null ? "…" : scope.title}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-semibold tracking-tight">{scope === null ? "…" : scope.title}</h1>
+              {scope !== null ? (
+                <Badge variant="outline">
+                  {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
+                </Badge>
+              ) : null}
+            </div>
           </div>
           <Button onClick={() => void generate()} disabled={generating || sending || !hasUserAnswer}>
             {generating ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
@@ -142,9 +154,12 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
         </div>
       </div>
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+      <ScrollArea viewportRef={listRef} className="min-h-0 flex-1">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-6">
-          <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">{t(locale, "onboardingIntro")}</p>
+          <Alert variant="muted" role="note">
+            <Info aria-hidden="true" />
+            <AlertDescription>{t(locale, "onboardingIntro")}</AlertDescription>
+          </Alert>
           {messages.map((message) => (
             <div
               key={message.id}
@@ -155,16 +170,15 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
                   <Bot className="size-4" aria-hidden="true" />
                 </span>
               ) : null}
-              <div
-                className={cn(
-                  "max-w-[85%] rounded-2xl px-4 py-3",
-                  message.role === "user"
-                    ? "rounded-br-md bg-primary text-primary-foreground"
-                    : "rounded-bl-md border border-border bg-card"
-                )}
-              >
-                <MathMarkdown markdown={message.content_markdown} compact />
-              </div>
+              {message.role === "user" ? (
+                <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-3 text-primary-foreground">
+                  <MathMarkdown markdown={message.content_markdown} compact />
+                </div>
+              ) : (
+                <Card className="max-w-[85%] rounded-2xl rounded-bl-md px-4 py-3">
+                  <MathMarkdown markdown={message.content_markdown} compact />
+                </Card>
+              )}
             </div>
           ))}
           {sending ? (
@@ -174,16 +188,18 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
             </p>
           ) : null}
           {generating ? (
-            <p className="flex items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm" aria-live="polite">
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              {t(locale, "generatingMaterials")}
-            </p>
+            <Alert role="status" aria-live="polite">
+              <Loader2 className="animate-spin" aria-hidden="true" />
+              <AlertDescription>{t(locale, "generatingMaterials")}</AlertDescription>
+            </Alert>
           ) : null}
           <ErrorNotice message={error} />
         </div>
-      </div>
+      </ScrollArea>
 
-      <form onSubmit={handleSubmit} className="border-t border-border">
+      <Separator />
+
+      <form onSubmit={handleSubmit}>
         <div className="mx-auto flex w-full max-w-3xl items-end gap-2 px-6 py-4">
           <Textarea
             value={draft}

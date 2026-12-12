@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  CircleAlert,
   ImagePlus,
   Loader2,
   MessageSquareQuote,
@@ -22,9 +23,13 @@ import { t, type TranslationKey } from "../lib/i18n";
 import type { ProblemAttemptView, ProblemWithAttempts, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
 import { MathMarkdown } from "./math-markdown";
+import { TooltipIconButton } from "./tooltip-icon-button";
+import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Badge, type BadgeProps } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
+import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
+import { Separator } from "./ui/separator";
 import { Textarea } from "./ui/textarea";
 
 export type ProblemCardProps = {
@@ -206,48 +211,49 @@ export function ProblemCard({
 
       <div className="flex flex-col gap-4 p-5">
         {problem.is_recommended && problem.recommendation_reason !== null ? (
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-            {problem.recommendation_reason}
-          </p>
+          <Alert variant="warning" role="note" className="py-2">
+            <Star aria-hidden="true" />
+            <AlertDescription className="text-xs">{problem.recommendation_reason}</AlertDescription>
+          </Alert>
         ) : null}
 
         <MathMarkdown markdown={problem.prompt_markdown} />
 
         <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-3">
           {hasChoices ? (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-xs font-medium text-muted-foreground">
+            <div className="flex flex-col gap-2">
+              <span id={`${inputId}-choices`} className="text-xs font-medium text-muted-foreground">
                 {t(locale, "choicesLabel")}
-              </legend>
-              {problem.choices.map((choice, index) => {
-                const checked = selectedChoice === choice;
+              </span>
+              <RadioGroup
+                aria-labelledby={`${inputId}-choices`}
+                value={selectedChoice === null ? "" : selectedChoice}
+                onValueChange={setSelectedChoice}
+                disabled={submitting}
+              >
+                {problem.choices.map((choice, index) => {
+                  const checked = selectedChoice === choice;
+                  const itemId = `${inputId}-choice-${index}`;
 
-                return (
-                  <label
-                    key={`${index}-${choice}`}
-                    className={cn(
-                      "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
-                      checked
-                        ? "border-ring bg-accent/60"
-                        : "border-border hover:bg-muted/60"
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name={`choice-${problem.id}`}
-                      value={choice}
-                      checked={checked}
-                      onChange={() => setSelectedChoice(choice)}
-                      className="mt-1 size-4 accent-[var(--ring)]"
-                    />
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {String.fromCharCode(65 + index)}.
-                    </span>
-                    <MathMarkdown markdown={choice} compact className="min-w-0 flex-1" />
-                  </label>
-                );
-              })}
-            </fieldset>
+                  return (
+                    <label
+                      key={`${index}-${choice}`}
+                      htmlFor={itemId}
+                      className={cn(
+                        "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
+                        checked ? "border-ring bg-accent/60" : "border-border hover:bg-muted/60"
+                      )}
+                    >
+                      <RadioGroupItem id={itemId} value={choice} className="mt-1" />
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {String.fromCharCode(65 + index)}.
+                      </span>
+                      <MathMarkdown markdown={choice} compact className="min-w-0 flex-1" />
+                    </label>
+                  );
+                })}
+              </RadioGroup>
+            </div>
           ) : null}
 
           <Textarea
@@ -306,14 +312,13 @@ export function ProblemCard({
                   >
                     <span className="max-w-48 truncate">{file.name}</span>
                     <span className="text-muted-foreground tabular-nums">{formatBytes(file.size)}</span>
-                    <button
-                      type="button"
+                    <TooltipIconButton
+                      label={`${t(locale, "removePhoto")}: ${file.name}`}
                       onClick={() => removePhoto(file)}
-                      aria-label={`${t(locale, "removePhoto")}: ${file.name}`}
-                      className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                      className="size-5 rounded-full text-muted-foreground hover:bg-background [&_svg]:size-3"
                     >
-                      <X className="size-3" aria-hidden="true" />
-                    </button>
+                      <X aria-hidden="true" />
+                    </TooltipIconButton>
                   </li>
                 ))}
               </ul>
@@ -321,9 +326,11 @@ export function ProblemCard({
           </div>
 
           {error !== null ? (
-            <p role="alert" className="text-sm text-destructive">
-              {t(locale, "submitFailed")}: {error}
-            </p>
+            <Alert variant="destructive">
+              <CircleAlert aria-hidden="true" />
+              <AlertTitle>{t(locale, "submitFailed")}</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           ) : null}
 
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -338,7 +345,9 @@ export function ProblemCard({
           </div>
         </form>
 
-        <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+        <Separator />
+
+        <div className="-mt-1 flex flex-wrap gap-2">
           <Button variant="ghost" size="sm" onClick={() => onSynthesizeVariant(problem)}>
             <Shuffle aria-hidden="true" />
             {t(locale, "generateVariantProblem")}

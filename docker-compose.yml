@@ -28,12 +28,12 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-cheatsheet}:${POSTGRES_PASSWORD:-cheatsheet}@postgres:5432/${POSTGRES_DB:-cheatsheet}
       BACKEND_BIND_ADDR: 0.0.0.0:8080
       STORAGE_DIR: /app/storage
+      CLAUDE_CONFIG_DIR: /app/storage/claude-auth
       SKILLS_DIR: /app/skills
       CLAUDE_BIN: claude
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - app_storage:/app/storage
-      - ${CLAUDE_CONFIG_DIR:-~/.claude}:/root/.claude
     ports:
       - "${BACKEND_PORT:-8080}:8080"
 

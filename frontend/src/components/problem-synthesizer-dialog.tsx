@@ -1,15 +1,20 @@
-import { Loader2, Shuffle } from "lucide-react";
+import { CircleAlert, Loader2, Shuffle } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
 import { t } from "../lib/i18n";
 import type { ProblemWithAttempts, StudyUnitView, UiLocale } from "../lib/types";
 import { MathMarkdown } from "./math-markdown";
+import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogFooter } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import { NativeSelect } from "./ui/select";
+import { ScrollArea } from "./ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Separator } from "./ui/separator";
 import { Textarea } from "./ui/textarea";
+
+const NO_ATTACH = "none";
 
 export type SynthesizeRequest = {
   seed_problem_ids: Array<string>;
@@ -94,10 +99,14 @@ export function ProblemSynthesizerDialog({
         <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-4">
           <section className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-muted-foreground">{t(locale, "seedProblem")}</span>
-            <div className="max-h-48 overflow-y-auto rounded-lg border border-border bg-muted/40 px-4 py-3">
-              <MathMarkdown markdown={seedProblem.prompt_markdown} compact />
-            </div>
+            <ScrollArea className="max-h-48 rounded-lg border border-border bg-muted/40" viewportClassName="max-h-48">
+              <div className="px-4 py-3">
+                <MathMarkdown markdown={seedProblem.prompt_markdown} compact />
+              </div>
+            </ScrollArea>
           </section>
+
+          <Separator />
 
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${idPrefix}-goal`}>{t(locale, "variationGoalLabel")}</Label>
@@ -129,31 +138,37 @@ export function ProblemSynthesizerDialog({
             {sortedUnits.length > 0 ? (
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${idPrefix}-unit`}>{t(locale, "attachUnitLabel")}</Label>
-                <NativeSelect
-                  id={`${idPrefix}-unit`}
-                  value={attachUnitId}
-                  onChange={(event) => setAttachUnitId(event.target.value)}
-                  className="w-full"
+                <Select
+                  value={attachUnitId === "" ? NO_ATTACH : attachUnitId}
+                  onValueChange={(value) => setAttachUnitId(value === NO_ATTACH ? "" : value)}
                 >
-                  <option value="">{t(locale, "noAttach")}</option>
-                  {sortedUnits.map((unit) => (
-                    <option key={unit.id} value={unit.id}>
-                      {unit.unit_index + 1}. {unit.title}
-                    </option>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger id={`${idPrefix}-unit`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_ATTACH}>{t(locale, "noAttach")}</SelectItem>
+                    {sortedUnits.map((unit) => (
+                      <SelectItem key={unit.id} value={unit.id}>
+                        {unit.unit_index + 1}. {unit.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             ) : null}
           </div>
 
           {error !== null ? (
-            <p role="alert" className="text-sm text-destructive">
-              {t(locale, "errorLabel")}: {error}
-            </p>
+            <Alert variant="destructive">
+              <CircleAlert aria-hidden="true" />
+              <AlertTitle>{t(locale, "errorLabel")}</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           ) : null}
 
           {generated.length > 0 ? (
             <section className="flex flex-col gap-2">
+              <Separator className="mb-2" />
               <h3 className="text-sm font-semibold">
                 {t(locale, "generatedProblems")}{" "}
                 <span className="font-normal text-muted-foreground tabular-nums">{generated.length}</span>

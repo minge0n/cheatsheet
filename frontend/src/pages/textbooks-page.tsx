@@ -1,4 +1,4 @@
-import { BookOpen, FileText, Loader2, RefreshCw, Trash2, Upload, X } from "lucide-react";
+import { BookOpen, CircleAlert, FileText, Loader2, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -10,12 +10,18 @@ import {
 } from "react";
 import { MathMarkdown } from "../components/math-markdown";
 import { ErrorNotice, PageShell } from "../components/page-shell";
+import { TooltipIconButton } from "../components/tooltip-icon-button";
+import { Alert, AlertDescription } from "../components/ui/alert";
 import { Badge, type BadgeProps } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Dialog } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
+import { Progress } from "../components/ui/progress";
+import { ScrollArea } from "../components/ui/scroll-area";
+import { Separator } from "../components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { t, type TranslationKey } from "../lib/i18n";
@@ -36,6 +42,11 @@ const STATUS: Record<
   completed: { key: "extractionCompleted", variant: "success" },
   failed: { key: "statusFailed", variant: "destructive" },
 };
+
+const FULL_MARKDOWN_TAB = "extracted-markdown";
+
+const SECTION_TAB_CLASSES =
+  "h-auto w-full flex-col items-start justify-start gap-0.5 rounded-md px-2.5 py-1.5 text-left text-sm font-normal text-foreground whitespace-normal hover:bg-muted data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none [&_svg]:size-4";
 
 function parseProgress(raw: unknown): ProgressUpdate | null {
   if (typeof raw !== "object" || raw === null) {
@@ -104,7 +115,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
   const [uploading, setUploading] = useState(false);
   const [detail, setDetail] = useState<TextbookDetail | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
-  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [activeSectionId, setActiveSectionId] = useState<string>(FULL_MARKDOWN_TAB);
 
   const reload = useCallback(async (): Promise<void> => {
     try {
@@ -191,12 +202,12 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
   async function openDetail(id: string): Promise<void> {
     setDetailOpen(true);
     setDetail(null);
-    setActiveSectionId(null);
+    setActiveSectionId(FULL_MARKDOWN_TAB);
     try {
       const loaded = await api.getTextbookDetail(id);
       setDetail(loaded);
       const first = loaded.sections[0];
-      setActiveSectionId(first === undefined ? null : first.id);
+      setActiveSectionId(first === undefined ? FULL_MARKDOWN_TAB : first.id);
     } catch (err) {
       setDetailOpen(false);
       setError(errorMessage(err));
@@ -310,19 +321,18 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {formatFileSize(file.size)}
                   </span>
-                  <button
-                    type="button"
-                    aria-label={t(locale, "clearFile")}
+                  <TooltipIconButton
+                    label={t(locale, "clearFile")}
                     onClick={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
                       setFile(null);
                       setFileInputKey((key) => key + 1);
                     }}
-                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    className="size-6 rounded-full text-muted-foreground hover:bg-background [&_svg]:size-3.5"
                   >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
+                    <X aria-hidden="true" />
+                  </TooltipIconButton>
                 </div>
               )}
             </label>
@@ -392,52 +402,55 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
             {t(locale, "loading")}
           </p>
         ) : (
-          <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
-            <nav aria-label={t(locale, "sectionsTitle")} className="flex flex-col gap-1">
+          <Tabs
+            orientation="vertical"
+            value={activeSectionId}
+            onValueChange={setActiveSectionId}
+            className="grid gap-6 md:grid-cols-[14rem_1fr]"
+          >
+            <div className="flex flex-col gap-1">
               <h3 className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 {t(locale, "sectionsTitle")}
               </h3>
-              {detail.sections.map((section) => (
-                <button
-                  key={section.id}
-                  type="button"
-                  aria-current={section.id === activeSectionId ? "true" : undefined}
-                  onClick={() => setActiveSectionId(section.id)}
-                  className={cn(
-                    "flex cursor-pointer flex-col items-start rounded-md px-2.5 py-1.5 text-left text-sm transition-colors",
-                    section.id === activeSectionId
-                      ? "bg-accent text-accent-foreground"
-                      : "hover:bg-muted"
-                  )}
+              <ScrollArea className="md:max-h-[calc(100dvh-10rem)]" viewportClassName="md:max-h-[calc(100dvh-10rem)]">
+                <TabsList
+                  aria-label={t(locale, "sectionsTitle")}
+                  className="flex h-auto w-full flex-col items-stretch gap-1 border-0 bg-transparent p-0 pr-2.5"
                 >
-                  <span className="font-medium">
-                    {section.chapter_label.length > 0 ? `${section.chapter_label} · ` : ""}
-                    {section.title}
-                  </span>
-                  {section.start_page !== null ? (
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {t(locale, "pagesLabel")} {section.start_page}
-                      {section.end_page !== null ? `–${section.end_page}` : ""}
-                    </span>
+                  {detail.sections.map((section) => (
+                    <TabsTrigger
+                      key={section.id}
+                      value={section.id}
+                      className={SECTION_TAB_CLASSES}
+                    >
+                      <span className="font-medium whitespace-normal">
+                        {section.chapter_label.length > 0 ? `${section.chapter_label} · ` : ""}
+                        {section.title}
+                      </span>
+                      {section.start_page !== null ? (
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {t(locale, "pagesLabel")} {section.start_page}
+                          {section.end_page !== null ? `–${section.end_page}` : ""}
+                        </span>
+                      ) : null}
+                    </TabsTrigger>
+                  ))}
+                  {detail.extracted_markdown !== null ? (
+                    <>
+                      <Separator className="my-1" />
+                      <TabsTrigger
+                        value={FULL_MARKDOWN_TAB}
+                        className={cn(SECTION_TAB_CLASSES, "flex-row items-center gap-2 border border-dashed border-border")}
+                      >
+                        <FileText aria-hidden="true" />
+                        {t(locale, "extractedMarkdownTitle")}
+                      </TabsTrigger>
+                    </>
                   ) : null}
-                </button>
-              ))}
-              {detail.extracted_markdown !== null ? (
-                <button
-                  type="button"
-                  aria-current={activeSectionId === null ? "true" : undefined}
-                  onClick={() => setActiveSectionId(null)}
-                  className={cn(
-                    "mt-2 flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-2.5 py-1.5 text-left text-sm",
-                    activeSectionId === null ? "bg-accent text-accent-foreground" : "hover:bg-muted"
-                  )}
-                >
-                  <FileText className="size-4" aria-hidden="true" />
-                  {t(locale, "extractedMarkdownTitle")}
-                </button>
-              ) : null}
-            </nav>
-            <div className="min-w-0">
+                </TabsList>
+              </ScrollArea>
+            </div>
+            <TabsContent value={activeSectionId} className="min-w-0">
               {activeSection !== undefined ? (
                 <MathMarkdown markdown={activeSection.content_markdown} />
               ) : detail.extracted_markdown !== null ? (
@@ -445,8 +458,8 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
               ) : (
                 <p className="text-sm text-muted-foreground">—</p>
               )}
-            </div>
-          </div>
+            </TabsContent>
+          </Tabs>
         )}
       </Dialog>
     </PageShell>
@@ -495,24 +508,16 @@ function TextbookCard({
                 {textbook.completed_chunks}/{textbook.total_chunks}
               </span>
             </div>
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-              aria-label={t(locale, "extractingChunks")}
-              className="h-1.5 overflow-hidden rounded-full bg-muted"
-            >
-              <div
-                className="h-full rounded-full bg-[var(--ring)] transition-[width] duration-500 ease-out"
-                style={{ width: `${percent}%` }}
-              />
-            </div>
+            <Progress value={percent} aria-label={t(locale, "extractingChunks")} />
           </div>
         ) : null}
         {textbook.error_message !== null ? (
-          <p className="line-clamp-3 text-xs text-destructive">{textbook.error_message}</p>
+          <Alert variant="destructive" className="px-3 py-2">
+            <CircleAlert aria-hidden="true" />
+            <AlertDescription className="line-clamp-3 text-xs">{textbook.error_message}</AlertDescription>
+          </Alert>
         ) : null}
+        <Separator />
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
@@ -529,16 +534,13 @@ function TextbookCard({
               {t(locale, "retryExtraction")}
             </Button>
           ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
+          <TooltipIconButton
+            label={t(locale, "deleteTextbook")}
             onClick={onDelete}
-            aria-label={t(locale, "deleteTextbook")}
-            title={t(locale, "deleteTextbook")}
             className="ml-auto text-muted-foreground hover:text-destructive"
           >
             <Trash2 aria-hidden="true" />
-          </Button>
+          </TooltipIconButton>
         </div>
       </CardContent>
     </Card>

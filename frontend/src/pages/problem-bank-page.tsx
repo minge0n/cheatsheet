@@ -6,7 +6,8 @@ import { ProblemCard } from "../components/problem-card";
 import { ProblemSynthesizerDialog } from "../components/problem-synthesizer-dialog";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { NativeSelect } from "../components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Separator } from "../components/ui/separator";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { t } from "../lib/i18n";
@@ -107,18 +108,20 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
             className="pl-8"
           />
         </div>
-        <NativeSelect
-          aria-label={t(locale, "allDifficulties")}
-          value={difficulty}
-          onChange={(event) => setDifficulty(parseDifficulty(event.target.value))}
-          className="w-40"
-        >
-          <option value="all">{t(locale, "allDifficulties")}</option>
-          <option value="easy">{t(locale, "difficultyEasy")}</option>
-          <option value="medium">{t(locale, "difficultyMedium")}</option>
-          <option value="hard">{t(locale, "difficultyHard")}</option>
-        </NativeSelect>
+        <Select value={difficulty} onValueChange={(value) => setDifficulty(parseDifficulty(value))}>
+          <SelectTrigger aria-label={t(locale, "allDifficulties")} className="w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t(locale, "allDifficulties")}</SelectItem>
+            <SelectItem value="easy">{t(locale, "difficultyEasy")}</SelectItem>
+            <SelectItem value="medium">{t(locale, "difficultyMedium")}</SelectItem>
+            <SelectItem value="hard">{t(locale, "difficultyHard")}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
+
+      <Separator />
 
       <ErrorNotice message={error} />
 
@@ -235,33 +238,30 @@ function AttachControl({
         <Link2 className="size-3.5" aria-hidden="true" />
         {t(locale, "attachToScope")}
       </span>
-      <NativeSelect
-        aria-label={t(locale, "selectScope")}
-        value={scopeId}
-        onChange={(event) => setScopeId(event.target.value)}
-        className="w-48"
-      >
-        <option value="">{t(locale, "selectScope")}</option>
-        {scopes.map((scope) => (
-          <option key={scope.id} value={scope.id}>
-            {scope.title}
-          </option>
-        ))}
-      </NativeSelect>
-      <NativeSelect
-        aria-label={t(locale, "selectUnit")}
-        value={unitId}
-        onChange={(event) => setUnitId(event.target.value)}
-        disabled={units.length === 0}
-        className="w-48"
-      >
-        {units.length === 0 ? <option value="">{t(locale, "selectUnit")}</option> : null}
-        {units.map((unit) => (
-          <option key={unit.id} value={unit.id}>
-            {unit.unit_index + 1}. {unit.title}
-          </option>
-        ))}
-      </NativeSelect>
+      <Select value={scopeId} onValueChange={setScopeId}>
+        <SelectTrigger aria-label={t(locale, "selectScope")} className="h-8 w-48 bg-background">
+          <SelectValue placeholder={t(locale, "selectScope")} />
+        </SelectTrigger>
+        <SelectContent>
+          {scopes.map((scope) => (
+            <SelectItem key={scope.id} value={scope.id}>
+              {scope.title}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={unitId} onValueChange={setUnitId} disabled={units.length === 0}>
+        <SelectTrigger aria-label={t(locale, "selectUnit")} className="h-8 w-48 bg-background">
+          <SelectValue placeholder={t(locale, "selectUnit")} />
+        </SelectTrigger>
+        <SelectContent>
+          {units.map((unit) => (
+            <SelectItem key={unit.id} value={unit.id}>
+              {unit.unit_index + 1}. {unit.title}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <Button size="sm" variant="secondary" onClick={() => void attach()} disabled={busy || unitId === ""}>
         {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
         {t(locale, "attach")}

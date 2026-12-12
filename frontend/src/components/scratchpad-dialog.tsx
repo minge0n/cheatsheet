@@ -1,11 +1,20 @@
-import { Check, Eye, Loader2, PencilLine, Save } from "lucide-react";
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { Check, CircleAlert, Eye, Loader2, PencilLine, Save } from "lucide-react";
+import { useEffect, useState, type ReactElement } from "react";
 import { t } from "../lib/i18n";
 import type { ScratchpadDocument, UiLocale } from "../lib/types";
 import { MathMarkdown } from "./math-markdown";
+import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Dialog, DialogFooter } from "./ui/dialog";
+import { ScrollArea } from "./ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { Textarea } from "./ui/textarea";
+
+type EditorMode = "edit" | "preview";
+
+function parseMode(value: string): EditorMode {
+  return value === "preview" ? "preview" : "edit";
+}
 
 export type ScratchpadDialogProps = {
   locale: UiLocale;
@@ -26,7 +35,7 @@ export function ScratchpadDialog({
 }: ScratchpadDialogProps): ReactElement {
   const [doc, setDoc] = useState<ScratchpadDocument | null>(null);
   const [draft, setDraft] = useState("");
-  const [mode, setMode] = useState<"edit" | "preview">("edit");
+  const [mode, setMode] = useState<EditorMode>("edit");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -98,25 +107,25 @@ export function ScratchpadDialog({
           {t(locale, "loading")}
         </p>
       ) : (
-        <div className="flex flex-col gap-3">
+        <Tabs value={mode} onValueChange={(value) => setMode(parseMode(value))} className="gap-3">
           <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-md border border-border bg-muted p-0.5">
-              <ModeButton active={mode === "edit"} onClick={() => setMode("edit")}>
-                <PencilLine className="size-3.5" aria-hidden="true" />
+            <TabsList>
+              <TabsTrigger value="edit">
+                <PencilLine aria-hidden="true" />
                 {t(locale, "edit")}
-              </ModeButton>
-              <ModeButton active={mode === "preview"} onClick={() => setMode("preview")}>
-                <Eye className="size-3.5" aria-hidden="true" />
+              </TabsTrigger>
+              <TabsTrigger value="preview">
+                <Eye aria-hidden="true" />
                 {t(locale, "preview")}
-              </ModeButton>
-            </div>
+              </TabsTrigger>
+            </TabsList>
             {doc !== null ? (
               <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
                 {t(locale, "versionLabel")} {doc.version}
               </span>
             ) : null}
           </div>
-          {mode === "edit" ? (
+          <TabsContent value="edit">
             <Textarea
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
@@ -125,17 +134,22 @@ export function ScratchpadDialog({
               aria-label={title}
               className="min-h-80 font-mono text-[13px] leading-relaxed"
             />
-          ) : (
-            <div className="min-h-80 rounded-md border border-border px-4 py-3">
-              <MathMarkdown markdown={draft} />
-            </div>
-          )}
+          </TabsContent>
+          <TabsContent value="preview">
+            <ScrollArea className="h-80 rounded-md border border-border">
+              <div className="px-4 py-3">
+                <MathMarkdown markdown={draft} />
+              </div>
+            </ScrollArea>
+          </TabsContent>
           {error !== null ? (
-            <p role="alert" className="text-sm text-destructive">
-              {t(locale, "errorLabel")}: {error}
-            </p>
+            <Alert variant="destructive">
+              <CircleAlert aria-hidden="true" />
+              <AlertTitle>{t(locale, "errorLabel")}</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           ) : null}
-        </div>
+        </Tabs>
       )}
       <DialogFooter>
         {savedAt !== null && !dirty ? (
@@ -153,30 +167,5 @@ export function ScratchpadDialog({
         </Button>
       </DialogFooter>
     </Dialog>
-  );
-}
-
-function ModeButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={
-        active
-          ? "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded bg-background px-2.5 text-xs font-medium shadow-sm"
-          : "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-      }
-    >
-      {children}
-    </button>
   );
 }

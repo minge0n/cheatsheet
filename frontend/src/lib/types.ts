@@ -30,11 +30,15 @@ export type ClaudeSetupStatus = {
   subscription_type: string | null;
   api_key_configured: boolean;
   setup_guidance: string | null;
+  claude_config_dir?: string | null;
+  awaiting_oauth_code?: boolean;
+  pending_auth_url?: string | null;
 };
 
 export type ClaudeLoginAttempt = {
   started: boolean;
   auth_url: string | null;
+  awaiting_code?: boolean;
   message: string;
 };
 

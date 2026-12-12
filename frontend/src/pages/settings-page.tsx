@@ -1,26 +1,33 @@
 import {
   Check,
   Cpu,
-  ExternalLink,
   KeyRound,
   Loader2,
   LogIn,
+  LogOut,
   NotebookPen,
   RefreshCw,
   Save,
   SlidersHorizontal,
 } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
+import {
+  ClaudeOauthCodeForm,
+  isAwaitingClaudeOauthCode,
+  pendingClaudeAuthUrl,
+} from "../components/claude-oauth-code-form";
 import { ErrorNotice, PageShell } from "../components/page-shell";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { NativeSelect } from "../components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Separator } from "../components/ui/separator";
+import { Switch } from "../components/ui/switch";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
-import { t } from "../lib/i18n";
+import { t, type TranslationKey } from "../lib/i18n";
 import type {
   ClaudeSetupStatus,
   ModelChoice,
@@ -36,11 +43,24 @@ export type SettingsPageProps = {
   authUrl: string | null;
   claudeBusy: boolean;
   onLoginClick: () => void;
+  onSubmitOauthCode: (code: string) => void;
+  onLogoutClaude: () => void;
   onRecheckClaude: () => void;
   onSaveApiKey: (apiKey: string) => void;
   onOpenUserMemory: () => void;
   onSettingsSaved: (updated: UserSettings) => void;
 };
+
+const MODEL_LABELS: Record<ModelChoice, TranslationKey> = {
+  default: "modelDefault",
+  sonnet: "modelSonnet",
+  opus: "modelOpus",
+  haiku: "modelHaiku",
+};
+
+const EXTRACTION_MODEL_ORDER: Array<ModelChoice> = ["sonnet", "default", "opus", "haiku"];
+
+const TUTOR_MODEL_ORDER: Array<ModelChoice> = ["default", "opus", "sonnet", "haiku"];
 
 function parseModel(value: string): ModelChoice {
   if (value === "sonnet" || value === "opus" || value === "haiku") {
@@ -69,6 +89,8 @@ export function SettingsPage({
   authUrl,
   claudeBusy,
   onLoginClick,
+  onSubmitOauthCode,
+  onLogoutClaude,
   onRecheckClaude,
   onSaveApiKey,
   onOpenUserMemory,
@@ -152,6 +174,10 @@ export function SettingsPage({
   }
 
   const isAuthenticated = claudeStatus !== null && claudeStatus.authenticated;
+  const awaitingCode = isAwaitingClaudeOauthCode(claudeStatus, authUrl);
+  const configDir =
+    claudeStatus === null || claudeStatus.claude_config_dir === undefined ? null : claudeStatus.claude_config_dir;
+  const formDisabled = loading || saving;
 
   return (
     <PageShell title={t(locale, "navSettings")} description={t(locale, "settingsSubtitle")}>
@@ -176,70 +202,59 @@ export function SettingsPage({
           <CardContent className="flex flex-col gap-4">
             {claudeStatus !== null ? (
               <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3.5 text-sm">
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-xs text-muted-foreground">{t(locale, "claudeVersionLabel")}</dt>
-                  <dd className="font-mono text-xs">
-                    {claudeStatus.cli_version !== null
-                      ? claudeStatus.cli_version
-                      : t(locale, "claudeCliMissing")}
-                  </dd>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-xs text-muted-foreground">
-                    {t(locale, "claudeAuthMethodLabel")}
-                  </dt>
-                  <dd className="font-mono text-xs">
-                    {claudeStatus.auth_method !== null ? claudeStatus.auth_method : "—"}
-                  </dd>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-xs text-muted-foreground">{t(locale, "claudeAccountLabel")}</dt>
-                  <dd className="truncate font-mono text-xs">
-                    {claudeStatus.email !== null ? claudeStatus.email : "—"}
-                  </dd>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-xs text-muted-foreground">{t(locale, "claudePlanLabel")}</dt>
-                  <dd className="font-mono text-xs uppercase">
-                    {claudeStatus.subscription_type !== null ? claudeStatus.subscription_type : "—"}
-                  </dd>
-                </div>
+                <StatusField label={t(locale, "claudeVersionLabel")}>
+                  {claudeStatus.cli_version !== null ? claudeStatus.cli_version : t(locale, "claudeCliMissing")}
+                </StatusField>
+                <StatusField label={t(locale, "claudeAuthMethodLabel")}>
+                  {claudeStatus.auth_method !== null ? claudeStatus.auth_method : "—"}
+                </StatusField>
+                <StatusField label={t(locale, "claudeAccountLabel")} className="truncate">
+                  {claudeStatus.email !== null ? claudeStatus.email : "—"}
+                </StatusField>
+                <StatusField label={t(locale, "claudePlanLabel")} className="uppercase">
+                  {claudeStatus.subscription_type !== null ? claudeStatus.subscription_type : "—"}
+                </StatusField>
+                {configDir !== null ? (
+                  <StatusField label={t(locale, "claudeConfigDirLabel")} wide className="break-all">
+                    {configDir}
+                  </StatusField>
+                ) : null}
               </dl>
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={onLoginClick} disabled={claudeBusy}>
-                {claudeBusy ? (
-                  <Loader2 className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <LogIn aria-hidden="true" />
-                )}
-                {t(locale, "loginWithClaude")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onRecheckClaude}
-                disabled={claudeBusy}
-              >
+              {isAuthenticated ? (
+                <Button type="button" variant="outline" size="sm" onClick={onLogoutClaude} disabled={claudeBusy}>
+                  <LogOut aria-hidden="true" />
+                  {t(locale, "logoutClaude")}
+                </Button>
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={onLoginClick} disabled={claudeBusy}>
+                  {claudeBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <LogIn aria-hidden="true" />}
+                  {t(locale, "loginWithClaude")}
+                </Button>
+              )}
+              <Button type="button" variant="ghost" size="sm" onClick={onRecheckClaude} disabled={claudeBusy}>
                 <RefreshCw aria-hidden="true" />
                 {t(locale, "recheckConnection")}
               </Button>
-              {authUrl !== null ? (
-                <a
-                  href={authUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-accent-foreground underline underline-offset-4"
-                >
-                  <ExternalLink className="size-3.5" aria-hidden="true" />
-                  {t(locale, "openAuthUrl")}
-                </a>
-              ) : null}
             </div>
 
-            <div className="flex flex-col gap-2 border-t border-border pt-3">
+            {awaitingCode ? (
+              <>
+                <Separator />
+                <ClaudeOauthCodeForm
+                  locale={locale}
+                  authUrl={pendingClaudeAuthUrl(claudeStatus, authUrl)}
+                  busy={claudeBusy}
+                  onSubmitCode={onSubmitOauthCode}
+                />
+              </>
+            ) : null}
+
+            <Separator />
+
+            <div className="flex flex-col gap-2">
               <Label htmlFor={`${formId}-apikey`}>{t(locale, "apiKeyLabel")}</Label>
               <div className="flex flex-wrap gap-2">
                 <Input
@@ -253,6 +268,7 @@ export function SettingsPage({
                 <Button
                   type="button"
                   size="sm"
+                  className="h-9"
                   disabled={claudeBusy || apiKeyInput.trim().length === 0}
                   onClick={() => {
                     onSaveApiKey(apiKeyInput.trim());
@@ -266,6 +282,7 @@ export function SettingsPage({
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="h-9"
                     disabled={claudeBusy}
                     onClick={() => onSaveApiKey("")}
                   >
@@ -294,7 +311,7 @@ export function SettingsPage({
                   min={1}
                   max={16}
                   value={concurrencyDraft}
-                  disabled={loading || saving}
+                  disabled={formDisabled}
                   onChange={(event) => setConcurrencyDraft(event.target.value)}
                 />
               </div>
@@ -307,49 +324,51 @@ export function SettingsPage({
                   min={1}
                   max={30}
                   value={pagesDraft}
-                  disabled={loading || saving}
+                  disabled={formDisabled}
                   onChange={(event) => setPagesDraft(event.target.value)}
                 />
               </div>
 
+              <Separator className="sm:col-span-2" />
+
               <div className="flex flex-col gap-2 sm:col-span-2">
                 <Label htmlFor={`${formId}-ext-model`}>{t(locale, "extractionModelLabel")}</Label>
-                <NativeSelect
-                  id={`${formId}-ext-model`}
+                <Select
                   value={form.extraction_model}
-                  disabled={loading || saving}
-                  onChange={(event) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      extraction_model: parseModel(event.target.value),
-                    }))
-                  }
+                  disabled={formDisabled}
+                  onValueChange={(value) => setForm((prev) => ({ ...prev, extraction_model: parseModel(value) }))}
                 >
-                  <option value="sonnet">{t(locale, "modelSonnet")}</option>
-                  <option value="default">{t(locale, "modelDefault")}</option>
-                  <option value="opus">{t(locale, "modelOpus")}</option>
-                  <option value="haiku">{t(locale, "modelHaiku")}</option>
-                </NativeSelect>
+                  <SelectTrigger id={`${formId}-ext-model`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXTRACTION_MODEL_ORDER.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {t(locale, MODEL_LABELS[model])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="flex flex-col gap-2 sm:col-span-2">
                 <Label htmlFor={`${formId}-tutor-model`}>{t(locale, "tutorModelLabel")}</Label>
-                <NativeSelect
-                  id={`${formId}-tutor-model`}
+                <Select
                   value={form.tutor_model}
-                  disabled={loading || saving}
-                  onChange={(event) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      tutor_model: parseModel(event.target.value),
-                    }))
-                  }
+                  disabled={formDisabled}
+                  onValueChange={(value) => setForm((prev) => ({ ...prev, tutor_model: parseModel(value) }))}
                 >
-                  <option value="default">{t(locale, "modelDefault")}</option>
-                  <option value="opus">{t(locale, "modelOpus")}</option>
-                  <option value="sonnet">{t(locale, "modelSonnet")}</option>
-                  <option value="haiku">{t(locale, "modelHaiku")}</option>
-                </NativeSelect>
+                  <SelectTrigger id={`${formId}-tutor-model`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TUTOR_MODEL_ORDER.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {t(locale, MODEL_LABELS[model])}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </CardContent>
           </Card>
@@ -364,76 +383,77 @@ export function SettingsPage({
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${formId}-uilocale`}>{t(locale, "localeLabel")}</Label>
-                <NativeSelect
-                  id={`${formId}-uilocale`}
+                <Select
                   value={form.ui_locale}
-                  disabled={loading || saving}
-                  onChange={(event) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      ui_locale: parseLocaleChoice(event.target.value),
-                    }))
-                  }
+                  disabled={formDisabled}
+                  onValueChange={(value) => setForm((prev) => ({ ...prev, ui_locale: parseLocaleChoice(value) }))}
                 >
-                  <option value="ko">{t(locale, "languageKo")}</option>
-                  <option value="en">{t(locale, "languageEn")}</option>
-                </NativeSelect>
+                  <SelectTrigger id={`${formId}-uilocale`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ko">{t(locale, "languageKo")}</SelectItem>
+                    <SelectItem value="en">{t(locale, "languageEn")}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${formId}-theme`}>{t(locale, "themeLabel")}</Label>
-                <NativeSelect
-                  id={`${formId}-theme`}
+                <Select
                   value={form.theme}
-                  disabled={loading || saving}
-                  onChange={(event) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      theme: parseThemeChoice(event.target.value),
-                    }))
-                  }
+                  disabled={formDisabled}
+                  onValueChange={(value) => setForm((prev) => ({ ...prev, theme: parseThemeChoice(value) }))}
                 >
-                  <option value="system">{t(locale, "themeSystem")}</option>
-                  <option value="light">{t(locale, "themeLight")}</option>
-                  <option value="dark">{t(locale, "themeDark")}</option>
-                </NativeSelect>
+                  <SelectTrigger id={`${formId}-theme`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="system">{t(locale, "themeSystem")}</SelectItem>
+                    <SelectItem value="light">{t(locale, "themeLight")}</SelectItem>
+                    <SelectItem value="dark">{t(locale, "themeDark")}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+
+              <Separator className="sm:col-span-2" />
 
               <div className="flex flex-col gap-2 sm:col-span-2">
                 <Label htmlFor={`${formId}-outlang`}>{t(locale, "defaultOutputLangLabel")}</Label>
-                <NativeSelect
-                  id={`${formId}-outlang`}
+                <Select
                   value={form.default_output_language}
-                  disabled={loading || saving}
-                  onChange={(event) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      default_output_language: parseLocaleChoice(event.target.value),
-                    }))
+                  disabled={formDisabled}
+                  onValueChange={(value) =>
+                    setForm((prev) => ({ ...prev, default_output_language: parseLocaleChoice(value) }))
                   }
                 >
-                  <option value="ko">{t(locale, "languageKo")}</option>
-                  <option value="en">{t(locale, "languageEn")}</option>
-                </NativeSelect>
+                  <SelectTrigger id={`${formId}-outlang`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ko">{t(locale, "languageKo")}</SelectItem>
+                    <SelectItem value="en">{t(locale, "languageEn")}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2.5 text-sm sm:col-span-2">
-                <input
-                  type="checkbox"
+              <div className="flex items-center justify-between gap-3 sm:col-span-2">
+                <Label htmlFor={`${formId}-preserve`} className="cursor-pointer leading-snug font-normal">
+                  {t(locale, "preserveEnglishTermsLabel")}
+                </Label>
+                <Switch
+                  id={`${formId}-preserve`}
                   checked={form.default_preserve_english_terms}
-                  disabled={loading || saving}
-                  onChange={(event) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      default_preserve_english_terms: event.target.checked,
-                    }))
+                  disabled={formDisabled}
+                  onCheckedChange={(checked) =>
+                    setForm((prev) => ({ ...prev, default_preserve_english_terms: checked }))
                   }
-                  className="size-4 accent-[var(--ring)]"
                 />
-                <span>{t(locale, "preserveEnglishTermsLabel")}</span>
-              </label>
+              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 sm:col-span-2">
+              <Separator className="sm:col-span-2" />
+
+              <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
                 <Button type="button" variant="outline" size="sm" onClick={onOpenUserMemory}>
                   <NotebookPen aria-hidden="true" />
                   {t(locale, "globalMemory")}
@@ -446,12 +466,8 @@ export function SettingsPage({
                       {t(locale, "saved")}
                     </span>
                   ) : null}
-                  <Button type="submit" disabled={loading || saving}>
-                    {saving ? (
-                      <Loader2 className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Save aria-hidden="true" />
-                    )}
+                  <Button type="submit" disabled={formDisabled}>
+                    {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
                     {t(locale, "saveSettings")}
                   </Button>
                 </div>
@@ -461,5 +477,24 @@ export function SettingsPage({
         </form>
       </div>
     </PageShell>
+  );
+}
+
+function StatusField({
+  label,
+  wide = false,
+  className,
+  children,
+}: {
+  label: string;
+  wide?: boolean;
+  className?: string;
+  children: string;
+}): ReactElement {
+  return (
+    <div className={wide ? "col-span-2 flex flex-col gap-0.5" : "flex flex-col gap-0.5"}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={className === undefined ? "font-mono text-xs" : `font-mono text-xs ${className}`}>{children}</dd>
+    </div>
   );
 }

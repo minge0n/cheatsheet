@@ -1,5 +1,5 @@
 use crate::agent_runtime::{AgentRuntime, ClaudeCliRuntime};
-use crate::claude_auth::{probe_local_claude_status, start_claude_oauth_login};
+use crate::claude_auth::ClaudeAuthManager;
 use crate::db::{get_user_settings, update_user_preferences, update_user_settings, UserProfile, UserSettings};
 use crate::exam_scopes::{
     advance_onboarding_chat, create_exam_scope, generate_study_materials, get_exam_scope,
@@ -50,6 +50,7 @@ pub struct AppState {
     pub storage_dir: PathBuf,
     pub skills_dir: PathBuf,
     pub claude_cli: ClaudeCliRuntime,
+    pub claude_auth: ClaudeAuthManager,
     pub agent_runtime: Arc<dyn AgentRuntime>,
     pub mcp_self_url: String,
 }
@@ -129,6 +130,11 @@ struct SetApiKeyRequest {
 }
 
 #[derive(Deserialize)]
+struct SubmitClaudeCodeRequest {
+    code: String,
+}
+
+#[derive(Deserialize)]
 struct UpdateScratchpadRequest {
     expected_version: i32,
     content_markdown: String,
@@ -170,13 +176,32 @@ struct ProblemWithAttemptsView {
 
 async fn get_claude_status(State(state): State<AppState>) -> Json<Value> {
     let api_key = state.claude_cli.get_api_key().await;
-    let status = probe_local_claude_status(&state.claude_cli.claude_bin, api_key.as_deref()).await;
+    let status = state.claude_auth.probe_status(api_key.as_deref()).await;
     Json(serde_json::to_value(status).unwrap_or_else(|_| json!({})))
 }
 
 async fn post_claude_login(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
-    let attempt = start_claude_oauth_login(&state.claude_cli.claude_bin).await?;
+    let attempt = state.claude_auth.start_oauth_login().await?;
     Ok(Json(serde_json::to_value(attempt).map_err(anyhow::Error::from)?))
+}
+
+async fn post_claude_login_code(
+    State(state): State<AppState>,
+    Json(body): Json<SubmitClaudeCodeRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let api_key = state.claude_cli.get_api_key().await;
+    let status = state
+        .claude_auth
+        .submit_oauth_code(&body.code, api_key.as_deref())
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    Ok(Json(serde_json::to_value(status).map_err(anyhow::Error::from)?))
+}
+
+async fn post_claude_logout(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    state.claude_cli.set_api_key(None).await;
+    let status = state.claude_auth.logout(None).await?;
+    Ok(Json(serde_json::to_value(status).map_err(anyhow::Error::from)?))
 }
 
 async fn post_claude_api_key(
@@ -185,7 +210,7 @@ async fn post_claude_api_key(
 ) -> Json<Value> {
     state.claude_cli.set_api_key(body.api_key).await;
     let api_key = state.claude_cli.get_api_key().await;
-    let status = probe_local_claude_status(&state.claude_cli.claude_bin, api_key.as_deref()).await;
+    let status = state.claude_auth.probe_status(api_key.as_deref()).await;
     Json(serde_json::to_value(status).unwrap_or_else(|_| json!({})))
 }
 
@@ -873,6 +898,8 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/api/system/claude/status", get(get_claude_status))
         .route("/api/system/claude/login", post(post_claude_login))
+        .route("/api/system/claude/login/code", post(post_claude_login_code))
+        .route("/api/system/claude/logout", post(post_claude_logout))
         .route("/api/system/claude/api-key", post(post_claude_api_key))
         .route("/api/user", get(get_user_handler))
         .route("/api/user/preferences", put(put_user_preferences_handler))

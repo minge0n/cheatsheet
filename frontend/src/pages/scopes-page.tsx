@@ -5,8 +5,13 @@ import { ErrorNotice, PageShell } from "../components/page-shell";
 import { Badge, type BadgeProps } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../components/ui/card";
+import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
+import { ScrollArea } from "../components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Separator } from "../components/ui/separator";
+import { Switch } from "../components/ui/switch";
 import { Textarea } from "../components/ui/textarea";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
@@ -253,43 +258,28 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
             </div>
           </div>
 
-          <div className="flex flex-wrap items-start gap-8">
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-sm font-medium">{t(locale, "outputLanguageLabel")}</legend>
-              <div className="inline-flex rounded-md border border-border bg-muted p-0.5">
-                {(["ko", "en"] satisfies Array<UiLocale>).map((lang) => (
-                  <label
-                    key={lang}
-                    className={cn(
-                      "inline-flex h-8 cursor-pointer items-center rounded px-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
-                      outputLanguage === lang
-                        ? "bg-background font-medium shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name={`${formId}-lang`}
-                      value={lang}
-                      checked={outputLanguage === lang}
-                      onChange={() => setOutputLanguage(lang)}
-                      className="sr-only"
-                    />
-                    {lang === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <label className="mt-7 flex cursor-pointer items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={preserveTerms}
-                onChange={(event) => setPreserveTerms(event.target.checked)}
-                className="size-4 accent-[var(--ring)]"
-              />
-              {t(locale, "preserveEnglishTermsLabel")}
-            </label>
+          <div className="grid items-end gap-4 md:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${formId}-lang`}>{t(locale, "outputLanguageLabel")}</Label>
+              <Select value={outputLanguage} onValueChange={(value) => setOutputLanguage(value === "en" ? "en" : "ko")}>
+                <SelectTrigger id={`${formId}-lang`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ko">{t(locale, "languageKo")}</SelectItem>
+                  <SelectItem value="en">{t(locale, "languageEn")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex h-9 items-center justify-between gap-3 rounded-md border border-border px-3">
+              <Label htmlFor={`${formId}-preserve`} className="cursor-pointer font-normal">
+                {t(locale, "preserveEnglishTermsLabel")}
+              </Label>
+              <Switch id={`${formId}-preserve`} checked={preserveTerms} onCheckedChange={setPreserveTerms} />
+            </div>
           </div>
+
+          <Separator />
 
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-sm font-medium">{t(locale, "selectSectionsPrompt")}</legend>
@@ -302,6 +292,7 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
               <ul className="grid gap-3 md:grid-cols-2">
                 {textbooks.map((textbook) => {
                   const entry = selected[textbook.id];
+                  const textbookCheckboxId = `${formId}-tb-${textbook.id}`;
 
                   return (
                     <li
@@ -311,43 +302,54 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
                         entry === undefined ? "border-border" : "border-ring bg-accent/30"
                       )}
                     >
-                      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                        <input
-                          type="checkbox"
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          id={textbookCheckboxId}
                           checked={entry !== undefined}
-                          onChange={(event) => void toggleTextbook(textbook.id, event.target.checked)}
-                          className="size-4 accent-[var(--ring)]"
+                          onCheckedChange={(checked) => void toggleTextbook(textbook.id, checked === true)}
                         />
-                        {textbook.title}
-                      </label>
+                        <Label htmlFor={textbookCheckboxId} className="cursor-pointer leading-snug">
+                          {textbook.title}
+                        </Label>
+                      </div>
                       {entry !== undefined ? (
                         entry.sections === null ? (
                           <p className="mt-2 flex items-center gap-2 pl-6 text-xs text-muted-foreground">
                             <Loader2 className="size-3 animate-spin" aria-hidden="true" />
                             {t(locale, "loading")}
                           </p>
-                        ) : (
-                          <ul className="mt-2 flex max-h-56 flex-col gap-1 overflow-y-auto pl-6">
-                            {entry.sections.map((section) => (
-                              <li key={section.id}>
-                                <label className="flex cursor-pointer items-start gap-2 text-sm">
-                                  <input
-                                    type="checkbox"
-                                    checked={entry.picked.has(section.id)}
-                                    onChange={(event) =>
-                                      toggleSection(textbook.id, section.id, event.target.checked)
-                                    }
-                                    className="mt-0.5 size-4 accent-[var(--ring)]"
-                                  />
-                                  <span>
-                                    {section.chapter_label.length > 0 ? `${section.chapter_label} · ` : ""}
-                                    {section.title}
-                                  </span>
-                                </label>
-                              </li>
-                            ))}
-                          </ul>
-                        )
+                        ) : entry.sections.length > 0 ? (
+                          <>
+                            <Separator className="my-2.5" />
+                            <ScrollArea className="max-h-56" viewportClassName="max-h-56">
+                              <ul className="flex flex-col gap-1.5 pr-3 pl-6">
+                                {entry.sections.map((section) => {
+                                  const sectionCheckboxId = `${textbookCheckboxId}-${section.id}`;
+
+                                  return (
+                                    <li key={section.id} className="flex items-start gap-2">
+                                      <Checkbox
+                                        id={sectionCheckboxId}
+                                        checked={entry.picked.has(section.id)}
+                                        onCheckedChange={(checked) =>
+                                          toggleSection(textbook.id, section.id, checked === true)
+                                        }
+                                        className="mt-0.5"
+                                      />
+                                      <Label
+                                        htmlFor={sectionCheckboxId}
+                                        className="cursor-pointer leading-snug font-normal"
+                                      >
+                                        {section.chapter_label.length > 0 ? `${section.chapter_label} · ` : ""}
+                                        {section.title}
+                                      </Label>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </ScrollArea>
+                          </>
+                        ) : null
                       ) : null}
                     </li>
                   );
@@ -357,6 +359,8 @@ function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: (
           </fieldset>
 
           <ErrorNotice message={error} />
+
+          <Separator />
 
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onCancel}>

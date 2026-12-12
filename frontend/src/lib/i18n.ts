@@ -168,6 +168,11 @@ const KO = {
   saveSettings: "설정 저장",
   retryExtraction: "이어서 재추출",
   deleteTextbook: "교재 삭제",
+  claudeConfigDirLabel: "전용 인증 디렉터리",
+  oauthCodeLabel: "브라우저에서 발급된 인증 코드 붙여넣기",
+  oauthCodePlaceholder: "인증 완료 후 화면에 표시된 코드를 붙여넣으세요",
+  submitOauthCode: "인증 코드 제출",
+  logoutClaude: "로그아웃",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -340,6 +345,11 @@ const EN: Record<TranslationKey, string> = {
   saveSettings: "Save Settings",
   retryExtraction: "Resume / Retry",
   deleteTextbook: "Delete",
+  claudeConfigDirLabel: "Dedicated Auth Directory",
+  oauthCodeLabel: "Paste Authorization Code from Browser",
+  oauthCodePlaceholder: "Paste the authorization code shown after signing in",
+  submitOauthCode: "Submit Code",
+  logoutClaude: "Log out",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

@@ -7,7 +7,6 @@ import {
   MessageSquareQuote,
   Send,
   Shuffle,
-  Sparkles,
   Star,
   X,
 } from "lucide-react";
@@ -48,15 +47,6 @@ export type ProblemCardProps = {
 
 type Variant = NonNullable<BadgeProps["variant"]>;
 
-const DIFFICULTY: Record<
-  ProblemWithAttempts["difficulty"],
-  { key: TranslationKey; variant: Variant }
-> = {
-  easy: { key: "difficultyEasy", variant: "success" },
-  medium: { key: "difficultyMedium", variant: "secondary" },
-  hard: { key: "difficultyHard", variant: "destructive" },
-};
-
 const VERDICT: Record<ProblemAttemptView["verdict"], { key: TranslationKey; variant: Variant }> = {
   correct: { key: "verdictCorrect", variant: "success" },
   partially_correct: { key: "verdictPartial", variant: "warning" },
@@ -92,7 +82,6 @@ export function ProblemCard({
   const [error, setError] = useState<string | null>(null);
   const [attemptsOpen, setAttemptsOpen] = useState(true);
 
-  const difficulty = DIFFICULTY[problem.difficulty];
   const hasChoices = problem.choices.length > 0;
   const canSubmit =
     !submitting && (answerText.trim().length > 0 || photos.length > 0 || selectedChoice !== null);
@@ -189,40 +178,20 @@ export function ProblemCard({
   }
 
   return (
-    <Card
-      data-problem-id={problem.id}
-      className={cn(
-        "my-5 overflow-hidden",
-        problem.is_recommended ? "border-amber-500/40 dark:border-amber-400/30" : ""
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/40 px-3.5 py-2.5 sm:px-5">
-        <Badge variant={difficulty.variant}>{t(locale, difficulty.key)}</Badge>
-        {problem.is_recommended ? (
-          <Badge variant="warning">
-            <Star aria-hidden="true" className="fill-current" />
-            {t(locale, "recommendedBadge")}
-          </Badge>
-        ) : null}
-        {problem.origin === "ai_generated" ? (
-          <Badge variant="accent">
-            <Sparkles aria-hidden="true" />
-            {t(locale, "aiGeneratedBadge")}
-          </Badge>
-        ) : null}
-        {problem.concept_tags.map((tag) => (
-          <Badge key={tag} variant="outline" className="font-mono text-[11px] font-normal">
-            {tag}
-          </Badge>
-        ))}
-      </div>
-
+    <Card data-problem-id={problem.id} className="my-5 overflow-hidden">
       <div className="flex flex-col gap-4 p-3.5 sm:p-5">
-        {problem.is_recommended && problem.recommendation_reason !== null ? (
-          <Alert variant="warning" role="note" className="py-2">
-            <Star aria-hidden="true" />
-            <AlertDescription className="text-xs">{problem.recommendation_reason}</AlertDescription>
-          </Alert>
+        {problem.is_recommended ? (
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <Star
+              aria-hidden="true"
+              className="size-3.5 shrink-0 fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400"
+            />
+            <span className="font-medium text-foreground">{t(locale, "recommendedBadge")}</span>
+            {problem.recommendation_reason !== null &&
+            problem.recommendation_reason.trim().length > 0 ? (
+              <span>· {problem.recommendation_reason}</span>
+            ) : null}
+          </p>
         ) : null}
 
         <MathMarkdown markdown={problem.prompt_markdown} />
@@ -505,17 +474,6 @@ function AttemptView({
             {t(locale, "feedbackTitle")}
           </h4>
           <MathMarkdown markdown={attempt.feedback_markdown} compact />
-        </div>
-      ) : null}
-
-      {attempt.weak_concepts.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">{t(locale, "weakConceptsTitle")}</span>
-          {attempt.weak_concepts.map((concept) => (
-            <Badge key={concept} variant="warning" className="font-mono text-[11px] font-normal">
-              {concept}
-            </Badge>
-          ))}
         </div>
       ) : null}
     </article>

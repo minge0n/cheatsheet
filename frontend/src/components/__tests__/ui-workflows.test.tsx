@@ -153,6 +153,8 @@ describe("ProblemCard", () => {
     );
 
     expect(screen.getByText(/추천 문제/)).toBeInTheDocument();
+    expect(screen.queryAllByText("integration-by-parts")).toHaveLength(0);
+    expect(screen.queryByText("보통")).toBeNull();
     expect(screen.getAllByRole("img")).toHaveLength(2);
     expect(screen.getByText(/Photo 1/)).toBeInTheDocument();
 

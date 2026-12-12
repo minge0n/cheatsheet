@@ -4,7 +4,6 @@ import { t } from "../lib/i18n";
 import type { ProblemWithAttempts, StudyUnitView, UiLocale } from "../lib/types";
 import { MathMarkdown } from "./math-markdown";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogFooter } from "./ui/dialog";
 import { Input } from "./ui/input";
@@ -182,22 +181,8 @@ export function ProblemSynthesizerDialog({
                   {generated.length}
                 </span>
               </h3>
-              {generated.map((problem, index) => (
+              {generated.map((problem) => (
                 <div key={problem.id} className="rounded-lg border border-border px-4 py-3">
-                  <div className="mb-2 flex items-center gap-1.5">
-                    <Badge variant="outline" className="font-mono">
-                      #{index + 1}
-                    </Badge>
-                    {problem.concept_tags.map((tag) => (
-                      <Badge
-                        key={tag}
-                        variant="secondary"
-                        className="font-mono text-[11px] font-normal"
-                      >
-                        {tag}
-                      </Badge>
-                    ))}
-                  </div>
                   <MathMarkdown markdown={problem.prompt_markdown} compact />
                 </div>
               ))}

@@ -164,3 +164,81 @@ async fn accepts_large_textbook_uploads_over_previous_80mb_cap() {
         }
     }
 }
+
+#[tokio::test]
+async fn paginates_and_filters_problem_bank_over_http() {
+    let db_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string());
+    let pool = init_db(&db_url).await.unwrap();
+    let default_user = ensure_default_user(&pool).await.unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let claude_dir = temp.path().join("claude-auth");
+
+    sqlx::query("DELETE FROM problems WHERE user_id = $1 AND prompt_markdown LIKE 'PAGINATION_TEST_%'")
+        .bind(default_user.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for idx in 1..=12 {
+        let diff = if idx % 2 == 0 { "hard" } else { "easy" };
+        sqlx::query(
+            r#"
+            INSERT INTO problems (
+                id, user_id, origin, display_order, problem_type, difficulty,
+                prompt_markdown, concept_tags, in_problem_bank
+            )
+            VALUES ($1, $2, 'textbook_extracted', $3, 'derivation', $4, $5, $6, TRUE)
+            "#,
+        )
+        .bind(uuid::Uuid::new_v4())
+        .bind(default_user.id)
+        .bind(idx)
+        .bind(diff)
+        .bind(format!("PAGINATION_TEST_TORQUE problem #{idx}"))
+        .bind(json!(["torque-pagination"]))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let state = AppState {
+        pool: pool.clone(),
+        default_user: default_user.clone(),
+        storage_dir: temp.path().to_path_buf(),
+        skills_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills"),
+        claude_cli: ClaudeCliRuntime::new("claude").with_config_dir(claude_dir.clone()),
+        claude_auth: ClaudeAuthManager::new("claude", claude_dir),
+        agent_runtime: Arc::new(DummyRuntime),
+        mcp_self_url: "http://127.0.0.1:8080/api/mcp".to_string(),
+    };
+
+    let app = build_router(state);
+
+    let res = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/problem-bank?page=2&page_size=4&difficulty=hard&q=PAGINATION_TEST_TORQUE")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+
+    assert_eq!(body["total"], 6);
+    assert_eq!(body["page"], 2);
+    assert_eq!(body["page_size"], 4);
+    assert_eq!(body["total_pages"], 2);
+    let items = body["items"].as_array().expect("paginated items array");
+    assert_eq!(items.len(), 2);
+
+    sqlx::query("DELETE FROM problems WHERE user_id = $1 AND prompt_markdown LIKE 'PAGINATION_TEST_%'")
+        .bind(default_user.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+}

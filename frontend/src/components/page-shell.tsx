@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 import { Alert, AlertDescription } from "./ui/alert";
 
 export type PageShellProps = {
@@ -7,11 +7,12 @@ export type PageShellProps = {
   description?: string;
   actions?: ReactNode;
   children: ReactNode;
+  scrollRef?: Ref<HTMLDivElement>;
 };
 
-export function PageShell({ title, description, actions, children }: PageShellProps): ReactElement {
+export function PageShell({ title, description, actions, children, scrollRef }: PageShellProps): ReactElement {
   return (
-    <div className="h-full overflow-y-auto">
+    <div ref={scrollRef} className="h-full overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 sm:gap-6 sm:px-6 sm:py-8">
         <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
           <div className="flex min-w-0 flex-col gap-1">

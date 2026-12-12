@@ -186,6 +186,15 @@ const KO = {
   expandChapter: "하위 단원 펼치기",
   collapseChapter: "하위 단원 접기",
   moreActions: "더 보기",
+  paginationLabel: "페이지 이동",
+  previousPage: "이전",
+  nextPage: "다음",
+  pageSizeLabel: "페이지당 문항 수",
+  allTextbooksFilter: "모든 교재",
+  allOriginsFilter: "모든 출처",
+  originTextbook: "교재 추출",
+  originAi: "AI 생성",
+  showingProblemsCount: "전체 문항",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -376,6 +385,15 @@ const EN: Record<TranslationKey, string> = {
   expandChapter: "Expand subsections",
   collapseChapter: "Collapse subsections",
   moreActions: "More actions",
+  paginationLabel: "Pagination",
+  previousPage: "Previous",
+  nextPage: "Next",
+  pageSizeLabel: "Per page",
+  allTextbooksFilter: "All textbooks",
+  allOriginsFilter: "All sources",
+  originTextbook: "Textbook",
+  originAi: "AI generated",
+  showingProblemsCount: "Total problems",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

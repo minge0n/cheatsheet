@@ -11,7 +11,8 @@ use crate::grading::{
 };
 use crate::mcp::{handle_mcp_jsonrpc, McpContext};
 use crate::problem_bank::{
-    list_problems, synthesize_problems_into_bank, ProblemView, SynthesizeProblemsInput,
+    list_problem_bank_paginated, list_problems, synthesize_problems_into_bank, ProblemBankFilter,
+    ProblemView, SynthesizeProblemsInput,
 };
 use crate::scratchpad::{
     get_or_create_scratchpad, replace_scratchpad, ScratchpadError, ScratchpadScope,
@@ -165,6 +166,16 @@ struct SendChatMessageRequest {
 struct AttachProblemRequest {
     exam_scope_id: Uuid,
     study_unit_id: Uuid,
+}
+
+#[derive(Deserialize)]
+struct ProblemBankQueryParams {
+    page: Option<usize>,
+    page_size: Option<usize>,
+    q: Option<String>,
+    difficulty: Option<String>,
+    textbook_id: Option<Uuid>,
+    origin: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -747,12 +758,39 @@ async fn get_scope_problems_handler(
     ))
 }
 
-async fn get_problem_bank_handler(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
-    let problems = list_problems(&state.pool, state.default_user.id, None, true).await?;
+async fn get_problem_bank_handler(
+    State(state): State<AppState>,
+    Query(params): Query<ProblemBankQueryParams>,
+) -> Result<Json<Value>, ApiError> {
+    let page = params.page.unwrap_or(1).max(1);
+    let page_size = params.page_size.unwrap_or(15).clamp(1, 100);
+    let (problems, total) = list_problem_bank_paginated(
+        &state.pool,
+        state.default_user.id,
+        &ProblemBankFilter {
+            page,
+            page_size,
+            query: params.q,
+            difficulty: params.difficulty,
+            textbook_id: params.textbook_id,
+            origin: params.origin,
+        },
+    )
+    .await?;
     let hydrated = hydrate_problems_with_attempts(&state.pool, problems).await?;
-    Ok(Json(
-        serde_json::to_value(hydrated).map_err(anyhow::Error::from)?,
-    ))
+    let total_pages = if total <= 0 {
+        1
+    } else {
+        ((total as usize) + page_size - 1) / page_size
+    };
+
+    Ok(Json(json!({
+        "items": hydrated,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    })))
 }
 
 async fn post_problem_attempt_handler(

@@ -48,6 +48,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+import { PaginationBar } from "./ui/pagination";
 import { ScrollArea } from "./ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Separator } from "./ui/separator";
@@ -85,6 +86,7 @@ function parseProblemFilter(value: string): ProblemFilter {
 }
 
 const FLOATING_EDGE_INSET = 104;
+const PRACTICE_PAGE_SIZE = 12;
 
 type FloatingSelection = {
   context: SelectionContext;
@@ -136,7 +138,9 @@ export function StudyWorkspaceView({
   const [floating, setFloating] = useState<FloatingSelection | null>(null);
   const [pendingQuote, setPendingQuote] = useState<SelectionContext | null>(null);
   const [focusComposerTick, setFocusComposerTick] = useState(0);
+  const [practicePage, setPracticePage] = useState(1);
   const leftPaneRef = useRef<HTMLDivElement>(null);
+  const practiceHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const activeUnit =
     sortedUnits.find((unit) => unit.id === selectedUnitId) ?? sortedUnits[0] ?? null;
@@ -306,6 +310,28 @@ export function StudyWorkspaceView({
   }
 
   const visibleRemaining = remainingProblems.filter(visible);
+  const practiceTotalPages = Math.max(1, Math.ceil(visibleRemaining.length / PRACTICE_PAGE_SIZE));
+  const currentPracticePage = Math.min(practicePage, practiceTotalPages);
+  const practicePageStart = (currentPracticePage - 1) * PRACTICE_PAGE_SIZE;
+  const pagedRemaining = visibleRemaining.slice(practicePageStart, practicePageStart + PRACTICE_PAGE_SIZE);
+
+  function handleSelectUnit(unitId: string): void {
+    setSelectedUnitId(unitId);
+    setPracticePage(1);
+  }
+
+  function handleFilterChange(value: string): void {
+    setFilter(parseProblemFilter(value));
+    setPracticePage(1);
+  }
+
+  function handlePracticePageChange(next: number): void {
+    setPracticePage(next);
+    const heading = practiceHeadingRef.current;
+    if (heading !== null) {
+      heading.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
 
   return (
     <div className="relative flex h-full min-h-0">
@@ -318,7 +344,7 @@ export function StudyWorkspaceView({
             <Badge variant="outline">
               {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
             </Badge>
-            <Tabs value={filter} onValueChange={(value) => setFilter(parseProblemFilter(value))}>
+            <Tabs value={filter} onValueChange={handleFilterChange}>
               <TabsList aria-label={t(locale, "problemFilterLabel")}>
                 <TabsTrigger value="all">{t(locale, "allProblems")}</TabsTrigger>
                 <TabsTrigger value="recommended">{t(locale, "recommendedOnly")}</TabsTrigger>
@@ -340,7 +366,7 @@ export function StudyWorkspaceView({
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <Tabs
                 value={activeUnit.id}
-                onValueChange={setSelectedUnitId}
+                onValueChange={handleSelectUnit}
                 className="min-w-0 basis-full sm:flex-1 sm:basis-auto"
               >
                 <TabsList
@@ -433,8 +459,19 @@ export function StudyWorkspaceView({
             {visibleRemaining.length > 0 ? (
               <section className="mt-12 flex flex-col">
                 <Separator className="mb-6" />
-                <h2 className="text-base font-semibold tracking-tight">{t(locale, "moreProblems")}</h2>
-                {visibleRemaining.map(renderProblem)}
+                <h2 ref={practiceHeadingRef} className="scroll-mt-4 text-base font-semibold tracking-tight">
+                  {t(locale, "moreProblems")}
+                </h2>
+                {pagedRemaining.map(renderProblem)}
+                {visibleRemaining.length > PRACTICE_PAGE_SIZE ? (
+                  <PaginationBar
+                    locale={locale}
+                    page={currentPracticePage}
+                    totalPages={practiceTotalPages}
+                    onPageChange={handlePracticePageChange}
+                    className="mt-2"
+                  />
+                ) : null}
               </section>
             ) : null}
 

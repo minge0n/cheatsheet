@@ -38,6 +38,16 @@ pub struct SynthesizeProblemsInput {
     pub variation_goal: String,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ProblemBankFilter {
+    pub page: usize,
+    pub page_size: usize,
+    pub query: Option<String>,
+    pub difficulty: Option<String>,
+    pub textbook_id: Option<Uuid>,
+    pub origin: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 struct SynthesizedBatchPayload {
     problems: Vec<SynthesizedProblemItem>,
@@ -141,6 +151,101 @@ pub async fn list_problems(
     };
 
     rows.iter().map(map_problem_row).collect()
+}
+
+pub async fn list_problem_bank_paginated(
+    pool: &PgPool,
+    user_id: Uuid,
+    filter: &ProblemBankFilter,
+) -> anyhow::Result<(Vec<ProblemView>, i64)> {
+    let page = filter.page.max(1);
+    let page_size = filter.page_size.clamp(1, 100);
+    let offset = ((page - 1) * page_size) as i64;
+    let limit = page_size as i64;
+
+    let clean_diff = filter
+        .difficulty
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| *d == "easy" || *d == "medium" || *d == "hard")
+        .map(ToOwned::to_owned);
+    let clean_origin = filter
+        .origin
+        .as_deref()
+        .map(str::trim)
+        .filter(|o| *o == "textbook_extracted" || *o == "ai_generated")
+        .map(ToOwned::to_owned);
+    let clean_query = filter
+        .query
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(ToOwned::to_owned);
+
+    let total: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)
+        FROM problems
+        WHERE user_id = $1
+          AND in_problem_bank = TRUE
+          AND ($2::TEXT IS NULL OR difficulty = $2)
+          AND ($3::UUID IS NULL OR textbook_id = $3)
+          AND ($4::TEXT IS NULL OR origin = $4)
+          AND (
+              $5::TEXT IS NULL
+              OR prompt_markdown ILIKE '%' || $5 || '%'
+              OR concept_tags::TEXT ILIKE '%' || $5 || '%'
+          )
+        "#,
+    )
+    .bind(user_id)
+    .bind(clean_diff.as_deref())
+    .bind(filter.textbook_id)
+    .bind(clean_origin.as_deref())
+    .bind(clean_query.as_deref())
+    .fetch_one(pool)
+    .await?;
+
+    let rows = sqlx::query(
+        r#"
+        SELECT id, origin, textbook_id, exam_scope_id, study_unit_id, parent_problem_id,
+               display_order, problem_type, difficulty, prompt_markdown, choices_json,
+               reference_solution_markdown, grading_rubric_markdown, concept_tags,
+               is_recommended, recommendation_reason, in_problem_bank
+        FROM problems
+        WHERE user_id = $1
+          AND in_problem_bank = TRUE
+          AND ($2::TEXT IS NULL OR difficulty = $2)
+          AND ($3::UUID IS NULL OR textbook_id = $3)
+          AND ($4::TEXT IS NULL OR origin = $4)
+          AND (
+              $5::TEXT IS NULL
+              OR prompt_markdown ILIKE '%' || $5 || '%'
+              OR concept_tags::TEXT ILIKE '%' || $5 || '%'
+          )
+        ORDER BY
+            CASE WHEN origin = 'ai_generated' THEN 0 ELSE 1 END ASC,
+            display_order ASC,
+            created_at DESC
+        LIMIT $6 OFFSET $7
+        "#,
+    )
+    .bind(user_id)
+    .bind(clean_diff.as_deref())
+    .bind(filter.textbook_id)
+    .bind(clean_origin.as_deref())
+    .bind(clean_query.as_deref())
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(pool)
+    .await?;
+
+    let items = rows
+        .iter()
+        .map(map_problem_row)
+        .collect::<anyhow::Result<Vec<_>>>()?;
+
+    Ok((items, total))
 }
 
 fn synthesizer_json_schema() -> Value {

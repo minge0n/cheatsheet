@@ -6,7 +6,9 @@ import type {
   ExamScopeRecord,
   ExamScopeSourceInput,
   ModelChoice,
+  PaginatedProblems,
   ProblemAttemptView,
+  ProblemBankListParams,
   ProblemWithAttempts,
   ScratchpadDocument,
   SectionKind,
@@ -605,10 +607,66 @@ export const api = {
       Array.isArray(raw) ? raw.map(decodeProblemWithAttempts) : []
     );
   },
-  listProblemBank(): Promise<Array<ProblemWithAttempts>> {
-    return requestJson("/api/problem-bank", undefined, (raw) =>
-      Array.isArray(raw) ? raw.map(decodeProblemWithAttempts) : []
-    );
+  listProblemBank(params?: ProblemBankListParams): Promise<PaginatedProblems> {
+    const search = new URLSearchParams();
+    const page = params !== undefined && params.page !== undefined ? params.page : 1;
+    const pageSize =
+      params !== undefined && params.pageSize !== undefined ? params.pageSize : 15;
+    search.set("page", String(page));
+    search.set("page_size", String(pageSize));
+    if (params !== undefined) {
+      if (params.query !== undefined && params.query.trim().length > 0) {
+        search.set("q", params.query.trim());
+      }
+      if (
+        params.difficulty !== undefined &&
+        params.difficulty !== "all" &&
+        params.difficulty.length > 0
+      ) {
+        search.set("difficulty", params.difficulty);
+      }
+      if (
+        params.textbookId !== undefined &&
+        params.textbookId !== "all" &&
+        params.textbookId.length > 0
+      ) {
+        search.set("textbook_id", params.textbookId);
+      }
+      if (
+        params.origin !== undefined &&
+        params.origin !== "all" &&
+        params.origin.length > 0
+      ) {
+        search.set("origin", params.origin);
+      }
+    }
+
+    return requestJson(`/api/problem-bank?${search.toString()}`, undefined, (raw) => {
+      if (Array.isArray(raw)) {
+        const allItems = raw.map(decodeProblemWithAttempts);
+        const start = (page - 1) * pageSize;
+
+        return {
+          items: allItems.slice(start, start + pageSize),
+          total: allItems.length,
+          page,
+          page_size: pageSize,
+          total_pages: Math.max(1, Math.ceil(allItems.length / pageSize)),
+        };
+      }
+      if (!isObj(raw)) {
+        throw new Error("Invalid paginated problem bank response");
+      }
+      const rawItems = Array.isArray(raw["items"]) ? raw["items"] : [];
+
+      return {
+        items: rawItems.map(decodeProblemWithAttempts),
+        total: num(raw["total"], rawItems.length),
+        page: num(raw["page"], page),
+        page_size: num(raw["page_size"], pageSize),
+        total_pages: Math.max(1, num(raw["total_pages"], 1)),
+      };
+    });
   },
   submitProblemAttempt(params: {
     problemId: string;

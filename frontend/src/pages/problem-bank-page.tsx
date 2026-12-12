@@ -1,19 +1,32 @@
 import { Library, Link2, Loader2, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { useNavigate } from "react-router";
 import { ErrorNotice, PageShell } from "../components/page-shell";
 import { ProblemCard } from "../components/problem-card";
 import { ProblemSynthesizerDialog } from "../components/problem-synthesizer-dialog";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { PaginationBar } from "../components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Separator } from "../components/ui/separator";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { t } from "../lib/i18n";
-import type { ExamScopeRecord, ProblemWithAttempts, StudyUnitView, UiLocale } from "../lib/types";
+import type {
+  ExamScopeRecord,
+  PaginatedProblems,
+  ProblemWithAttempts,
+  StudyUnitView,
+  TextbookRecord,
+  UiLocale,
+} from "../lib/types";
 
 type DifficultyFilter = "all" | ProblemWithAttempts["difficulty"];
+type OriginFilter = "all" | "textbook_extracted" | "ai_generated";
+
+const PAGE_SIZE_OPTIONS: Array<number> = [10, 15, 30, 50];
+const DEFAULT_PAGE_SIZE = 15;
+const SEARCH_DEBOUNCE_MS = 220;
 
 function parseDifficulty(value: string): DifficultyFilter {
   if (value === "easy" || value === "medium" || value === "hard") {
@@ -23,52 +36,106 @@ function parseDifficulty(value: string): DifficultyFilter {
   return "all";
 }
 
+function parseOrigin(value: string): OriginFilter {
+  if (value === "textbook_extracted" || value === "ai_generated") {
+    return value;
+  }
+
+  return "all";
+}
+
+function parsePageSize(value: string): number {
+  const parsed = Number(value);
+
+  return PAGE_SIZE_OPTIONS.includes(parsed) ? parsed : DEFAULT_PAGE_SIZE;
+}
+
 export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement {
   const navigate = useNavigate();
-  const [problems, setProblems] = useState<Array<ProblemWithAttempts>>([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const requestSeq = useRef(0);
+  const [result, setResult] = useState<PaginatedProblems | null>(null);
   const [scopes, setScopes] = useState<Array<ExamScopeRecord>>([]);
-  const [loading, setLoading] = useState(true);
+  const [textbooks, setTextbooks] = useState<Array<TextbookRecord>>([]);
+  const [fetching, setFetching] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [difficulty, setDifficulty] = useState<DifficultyFilter>("all");
+  const [textbookId, setTextbookId] = useState("all");
+  const [origin, setOrigin] = useState<OriginFilter>("all");
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [page, setPage] = useState(1);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [synthSeed, setSynthSeed] = useState<ProblemWithAttempts | null>(null);
 
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setDebouncedQuery(query);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [query]);
+
   const reload = useCallback(async (): Promise<void> => {
+    requestSeq.current += 1;
+    const requestId = requestSeq.current;
+    setFetching(true);
     try {
-      setProblems(await api.listProblemBank());
+      const next = await api.listProblemBank({
+        page,
+        pageSize,
+        query: debouncedQuery,
+        difficulty,
+        textbookId,
+        origin,
+      });
+      if (requestId === requestSeq.current) {
+        setResult(next);
+      }
     } catch (err) {
-      setError(errorMessage(err));
+      if (requestId === requestSeq.current) {
+        setError(errorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestSeq.current) {
+        setFetching(false);
+      }
     }
-  }, []);
+  }, [page, pageSize, debouncedQuery, difficulty, textbookId, origin]);
 
   useEffect(() => {
     void reload();
+  }, [reload]);
+
+  useEffect(() => {
     api
       .listExamScopes()
       .then(setScopes)
       .catch((err: unknown) => setError(errorMessage(err)));
-  }, [reload]);
+    api
+      .listTextbooks()
+      .then(setTextbooks)
+      .catch((err: unknown) => setError(errorMessage(err)));
+  }, []);
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+  function handlePageChange(next: number): void {
+    setPage(next);
+    const container = scrollRef.current;
+    if (container !== null) {
+      container.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
 
-    return problems.filter((problem) => {
-      if (difficulty !== "all" && problem.difficulty !== difficulty) {
-        return false;
-      }
-      if (needle.length === 0) {
-        return true;
-      }
-
-      return (
-        problem.prompt_markdown.toLowerCase().includes(needle) ||
-        problem.concept_tags.some((tag) => tag.toLowerCase().includes(needle))
-      );
-    });
-  }, [problems, query, difficulty]);
+  const problems = result === null ? [] : result.items;
+  const total = result === null ? 0 : result.total;
+  const totalPages = result === null ? 1 : result.total_pages;
+  const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const rangeEnd = Math.min(total, rangeStart + problems.length - 1);
+  const numberFormat = new Intl.NumberFormat(locale);
 
   async function handleSubmit(params: { problemId: string; answerText: string; photos: Array<File> }): Promise<void> {
     setSubmittingId(params.problemId);
@@ -92,9 +159,13 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
   }
 
   return (
-    <PageShell title={t(locale, "navProblemBank")} description={t(locale, "problemBankIntro")}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 basis-full sm:min-w-60 sm:flex-1 sm:basis-auto">
+    <PageShell
+      title={t(locale, "navProblemBank")}
+      description={t(locale, "problemBankIntro")}
+      scrollRef={scrollRef}
+    >
+      <div className="flex flex-col gap-2">
+        <div className="relative min-w-0">
           <Search
             className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -108,36 +179,114 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
             className="pl-8"
           />
         </div>
-        <Select value={difficulty} onValueChange={(value) => setDifficulty(parseDifficulty(value))}>
-          <SelectTrigger aria-label={t(locale, "allDifficulties")} className="w-full sm:w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t(locale, "allDifficulties")}</SelectItem>
-            <SelectItem value="easy">{t(locale, "difficultyEasy")}</SelectItem>
-            <SelectItem value="medium">{t(locale, "difficultyMedium")}</SelectItem>
-            <SelectItem value="hard">{t(locale, "difficultyHard")}</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <Select
+            value={textbookId}
+            onValueChange={(value) => {
+              setTextbookId(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label={t(locale, "allTextbooksFilter")} className="col-span-2 w-full sm:w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t(locale, "allTextbooksFilter")}</SelectItem>
+              {textbooks.map((textbook) => (
+                <SelectItem key={textbook.id} value={textbook.id}>
+                  {textbook.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={difficulty}
+            onValueChange={(value) => {
+              setDifficulty(parseDifficulty(value));
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label={t(locale, "allDifficulties")} className="w-full sm:w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t(locale, "allDifficulties")}</SelectItem>
+              <SelectItem value="easy">{t(locale, "difficultyEasy")}</SelectItem>
+              <SelectItem value="medium">{t(locale, "difficultyMedium")}</SelectItem>
+              <SelectItem value="hard">{t(locale, "difficultyHard")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={origin}
+            onValueChange={(value) => {
+              setOrigin(parseOrigin(value));
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label={t(locale, "allOriginsFilter")} className="w-full sm:w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t(locale, "allOriginsFilter")}</SelectItem>
+              <SelectItem value="textbook_extracted">{t(locale, "originTextbook")}</SelectItem>
+              <SelectItem value="ai_generated">{t(locale, "originAi")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <Separator />
 
       <ErrorNotice message={error} />
 
-      {loading ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          {t(locale, "loading")}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        <p className="flex items-center gap-2 tabular-nums" aria-live="polite">
+          {fetching ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+          {result === null ? (
+            t(locale, "loading")
+          ) : (
+            <span>
+              {t(locale, "showingProblemsCount")}{" "}
+              <span className="font-medium text-foreground">{numberFormat.format(total)}</span>
+              {total > 0 ? ` · ${numberFormat.format(rangeStart)}–${numberFormat.format(rangeEnd)}` : null}
+            </span>
+          )}
         </p>
-      ) : filtered.length === 0 ? (
+        <div className="flex items-center gap-2">
+          <span className="text-xs">{t(locale, "pageSizeLabel")}</span>
+          <Select
+            value={String(pageSize)}
+            onValueChange={(value) => {
+              setPageSize(parsePageSize(value));
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label={t(locale, "pageSizeLabel")} className="h-10 w-20 tabular-nums sm:h-8">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PAGE_SIZE_OPTIONS.map((option) => (
+                <SelectItem key={option} value={String(option)}>
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {result === null ? null : problems.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-center">
           <Library className="size-6 text-muted-foreground" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">{t(locale, "problemBankEmpty")}</p>
         </div>
       ) : (
-        <div className="mx-auto flex w-full max-w-3xl flex-col">
-          {filtered.map((problem) => (
+        <div
+          aria-busy={fetching}
+          className="mx-auto flex w-full max-w-3xl flex-col transition-opacity data-[busy=true]:opacity-60"
+          data-busy={fetching}
+        >
+          {problems.map((problem) => (
             <div key={problem.id} className="flex flex-col">
               <ProblemCard
                 locale={locale}
@@ -152,6 +301,10 @@ export function ProblemBankPage({ locale }: { locale: UiLocale }): ReactElement 
           ))}
         </div>
       )}
+
+      {totalPages > 1 ? (
+        <PaginationBar locale={locale} page={page} totalPages={totalPages} onPageChange={handlePageChange} />
+      ) : null}
 
       <ProblemSynthesizerDialog
         locale={locale}

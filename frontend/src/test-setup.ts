@@ -25,6 +25,10 @@ if (!Reflect.has(Element.prototype, "releasePointerCapture")) {
   Element.prototype.releasePointerCapture = () => undefined;
 }
 
+if (!Reflect.has(Element.prototype, "scrollTo")) {
+  Element.prototype.scrollTo = () => undefined;
+}
+
 if (!Reflect.has(Element.prototype, "scrollIntoView")) {
   Element.prototype.scrollIntoView = () => undefined;
 }

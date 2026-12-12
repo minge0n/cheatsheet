@@ -166,6 +166,23 @@ export type ProblemWithAttempts = {
   attempts: Array<ProblemAttemptView>;
 };
 
+export type PaginatedProblems = {
+  items: Array<ProblemWithAttempts>;
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+};
+
+export type ProblemBankListParams = {
+  page?: number;
+  pageSize?: number;
+  query?: string;
+  difficulty?: string;
+  textbookId?: string;
+  origin?: string;
+};
+
 export type SelectionContext = {
   quoted_markdown: string;
   study_unit_id: string | null;

@@ -273,6 +273,22 @@ pub async fn register_uploaded_textbook(
     filename: &str,
     bytes: &[u8],
 ) -> anyhow::Result<TextbookRecord> {
+    let temp_dir = storage_dir.join("uploads_tmp");
+    tokio::fs::create_dir_all(&temp_dir).await?;
+    let temp_file = temp_dir.join(format!("{}.part", Uuid::new_v4()));
+    tokio::fs::write(&temp_file, bytes).await?;
+    register_uploaded_textbook_from_temp_file(pool, storage_dir, user_id, title, filename, &temp_file)
+        .await
+}
+
+pub async fn register_uploaded_textbook_from_temp_file(
+    pool: &PgPool,
+    storage_dir: &Path,
+    user_id: Uuid,
+    title: &str,
+    filename: &str,
+    temp_file_path: &Path,
+) -> anyhow::Result<TextbookRecord> {
     let textbook_id = Uuid::new_v4();
     let book_dir = storage_dir.join("textbooks").join(textbook_id.to_string());
     tokio::fs::create_dir_all(&book_dir).await?;
@@ -283,7 +299,10 @@ pub async fn register_uploaded_textbook(
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| "source.txt".to_string());
     let file_path = book_dir.join(&safe_name);
-    tokio::fs::write(&file_path, bytes).await?;
+    if tokio::fs::rename(temp_file_path, &file_path).await.is_err() {
+        tokio::fs::copy(temp_file_path, &file_path).await?;
+        let _ = tokio::fs::remove_file(temp_file_path).await;
+    }
 
     let source_format = detect_source_format(&safe_name);
     let clean_title = if title.trim().is_empty() {

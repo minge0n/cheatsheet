@@ -21,7 +21,8 @@ use crate::study::{
     send_study_chat_message, switch_study_unit_revision, SelectionContext,
 };
 use crate::textbooks::{
-    extract_textbook_parallel, list_textbook_sections, list_textbooks, register_uploaded_textbook,
+    extract_textbook_parallel, list_textbook_sections, list_textbooks,
+    register_uploaded_textbook_from_temp_file,
 };
 use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, State};
 use axum::http::StatusCode;
@@ -305,9 +306,12 @@ async fn post_textbooks_handler(
 ) -> Result<Json<Value>, ApiError> {
     let mut title = String::new();
     let mut filename = String::from("uploaded.md");
-    let mut file_bytes: Option<Vec<u8>> = None;
+    let temp_upload_dir = state.storage_dir.join("uploads_tmp");
+    tokio::fs::create_dir_all(&temp_upload_dir).await.map_err(ApiError::internal)?;
+    let temp_file_path = temp_upload_dir.join(format!("{}.part", Uuid::new_v4()));
+    let mut has_file = false;
 
-    while let Some(field) = multipart
+    while let Some(mut field) = multipart
         .next_field()
         .await
         .map_err(|e| ApiError::bad_request(e.to_string()))?
@@ -322,22 +326,37 @@ async fn post_textbooks_handler(
             if let Some(fname) = field.file_name() {
                 filename = fname.to_string();
             }
-            let bytes = field
-                .bytes()
+            let mut out_file = tokio::fs::File::create(&temp_file_path)
                 .await
-                .map_err(|e| ApiError::bad_request(e.to_string()))?;
-            file_bytes = Some(bytes.to_vec());
+                .map_err(ApiError::internal)?;
+            while let Some(chunk) = field
+                .chunk()
+                .await
+                .map_err(|e| ApiError::bad_request(e.to_string()))?
+            {
+                tokio::io::AsyncWriteExt::write_all(&mut out_file, &chunk)
+                    .await
+                    .map_err(ApiError::internal)?;
+            }
+            tokio::io::AsyncWriteExt::flush(&mut out_file)
+                .await
+                .map_err(ApiError::internal)?;
+            has_file = true;
         }
     }
 
-    let bytes = file_bytes.ok_or_else(|| ApiError::bad_request("missing `file` field"))?;
-    let registered = register_uploaded_textbook(
+    if !has_file {
+        let _ = tokio::fs::remove_file(&temp_file_path).await;
+        return Err(ApiError::bad_request("missing `file` field"));
+    }
+
+    let registered = register_uploaded_textbook_from_temp_file(
         &state.pool,
         &state.storage_dir,
         state.default_user.id,
         &title,
         &filename,
-        &bytes,
+        &temp_file_path,
     )
     .await?;
 
@@ -845,7 +864,7 @@ pub fn build_router(state: AppState) -> Router {
             post(post_problem_attempt_handler),
         )
         .nest_service("/api/storage/attempts", ServeDir::new(attempts_dir))
-        .layer(DefaultBodyLimit::max(80 * 1024 * 1024))
+        .layer(DefaultBodyLimit::disable())
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state)

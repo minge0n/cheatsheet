@@ -38,6 +38,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      interlude-ui:
+        specifier: ^1.3.0
+        version: 1.3.0
       katex:
         specifier: ^0.16.21
         version: 0.16.47
@@ -1407,6 +1410,14 @@ packages:
 
   inline-style-parser@0.2.9:
     resolution: {integrity: sha512-IttN8BqKLxzUrnTqHI+/hwAJQItBAUjdoHERCDv+oOuX48VP6bzW8+QjOXSfoevzq3YrYAwX1uLHp8TqO9yIeg==}
+
+  interlude-ui@1.3.0:
+    resolution: {integrity: sha512-1oj2w1XbiBiHszctPOvLCdwnAQ30/S9R9E0qwcc8dhf522gJxMa413Ox54gyxF21eAORuzOpG+jTRXE3ANIZug==}
+    peerDependencies:
+      next: '>=13.0.0'
+    peerDependenciesMeta:
+      next:
+        optional: true
 
   is-alphabetical@2.0.1:
     resolution: {integrity: sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==}
@@ -3361,6 +3372,8 @@ snapshots:
   indent-string@4.0.0: {}
 
   inline-style-parser@0.2.9: {}
+
+  interlude-ui@1.3.0: {}
 
   is-alphabetical@2.0.1: {}
 

@@ -100,3 +100,62 @@ async fn serves_user_preferences_scratchpads_and_mcp_endpoints_over_http() {
     let mcp_json: Value = serde_json::from_slice(&mcp_bytes).unwrap();
     assert_eq!(mcp_json["result"]["serverInfo"]["name"], "cheatsheet-mcp");
 }
+
+#[tokio::test]
+async fn accepts_large_textbook_uploads_over_previous_80mb_cap() {
+    let db_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet".to_string());
+    let pool = init_db(&db_url).await.unwrap();
+    let default_user = ensure_default_user(&pool).await.unwrap();
+    let temp = tempfile::tempdir().unwrap();
+
+    let state = AppState {
+        pool: pool.clone(),
+        default_user,
+        storage_dir: temp.path().to_path_buf(),
+        skills_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills"),
+        claude_cli: ClaudeCliRuntime::new("claude"),
+        agent_runtime: Arc::new(DummyRuntime),
+        mcp_self_url: "http://127.0.0.1:8080/api/mcp".to_string(),
+    };
+
+    let app = build_router(state);
+
+    let boundary = "----CheatsheetLargeUploadBoundary";
+    let mut payload = Vec::with_capacity(86 * 1024 * 1024);
+    payload.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nLarge Textbook\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"large.txt\"\r\nContent-Type: text/plain\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    payload.resize(payload.len() + 85 * 1024 * 1024, b'a');
+    payload.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/textbooks")
+                .header(
+                    "content-type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(payload))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(res.status(), StatusCode::OK);
+    let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let created: Value = serde_json::from_slice(&body_bytes).unwrap();
+    if let Some(id_str) = created["id"].as_str() {
+        if let Ok(book_id) = uuid::Uuid::parse_str(id_str) {
+            let _ = sqlx::query("DELETE FROM textbooks WHERE id = $1")
+                .bind(book_id)
+                .execute(&pool)
+                .await;
+        }
+    }
+}

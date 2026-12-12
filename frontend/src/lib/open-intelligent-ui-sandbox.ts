@@ -59,7 +59,7 @@ export function buildSandboxedWidgetSrcDoc(
     '<meta charset="utf-8" />',
     "<style>",
     `:root { --cs-bg: ${palette.bg}; --cs-surface: ${palette.surface}; --cs-fg: ${palette.fg}; --cs-muted: ${palette.muted}; --cs-border: ${palette.border}; --cs-accent: ${palette.accent}; --cs-danger: ${palette.danger}; }`,
-    "html, body { margin: 0; padding: 0; background: transparent; color: var(--cs-fg); font-family: system-ui, -apple-system, sans-serif; }",
+    'html, body { margin: 0; padding: 0; background: transparent; color: var(--cs-fg); font-family: "Interlude Variable", "Interlude", system-ui, -apple-system, sans-serif; }',
     widget.css,
     "</style>",
     "</head>",

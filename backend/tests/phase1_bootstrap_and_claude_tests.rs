@@ -29,12 +29,7 @@ async fn seeds_single_default_user_idempotently_and_updates_preferences() {
 
 #[test]
 fn parses_logged_in_claude_cli_status() {
-    let raw_json = r#"{
-        "loggedIn": true,
-        "authMethod": "claude.ai",
-        "email": "student@example.com",
-        "subscriptionType": "max"
-    }"#;
+    let raw_json = "Claude configuration file not found at: /root/.claude.json\n{\n  \"loggedIn\": true,\n  \"authMethod\": \"claude.ai\",\n  \"email\": \"student@example.com\",\n  \"subscriptionType\": \"max\"\n}";
 
     let status = evaluate_claude_status(Some("2.1.346 (Claude Code)"), Some(raw_json), false);
 

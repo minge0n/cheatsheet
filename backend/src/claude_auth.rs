@@ -59,7 +59,13 @@ pub fn evaluate_claude_status(
         };
     }
 
-    let parsed = auth_status_json.and_then(|raw| serde_json::from_str::<RawClaudeAuthStatus>(raw).ok());
+    let parsed = auth_status_json.and_then(|raw| {
+        let slice = match (raw.find('{'), raw.rfind('}')) {
+            (Some(s), Some(e)) if s <= e => &raw[s..=e],
+            _ => raw,
+        };
+        serde_json::from_str::<RawClaudeAuthStatus>(slice).ok()
+    });
     if let Some(info) = parsed {
         if info.logged_in {
             return ClaudeSetupStatus {

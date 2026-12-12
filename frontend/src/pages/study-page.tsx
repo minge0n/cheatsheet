@@ -1,0 +1,241 @@
+import { Loader2 } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { useParams } from "react-router";
+import { ErrorNotice } from "../components/page-shell";
+import { ProblemSynthesizerDialog } from "../components/problem-synthesizer-dialog";
+import { ScratchpadDialog } from "../components/scratchpad-dialog";
+import { StudyWorkspaceView } from "../components/study-workspace-view";
+import { api } from "../lib/api";
+import { errorMessage } from "../lib/format";
+import { t } from "../lib/i18n";
+import type { ResolvedTheme } from "../lib/open-intelligent-ui-sandbox";
+import type {
+  ChatMessageRecord,
+  ChatSessionRecord,
+  ExamScopeRecord,
+  ProblemWithAttempts,
+  SelectionContext,
+  StudyUnitView,
+  UiLocale,
+} from "../lib/types";
+
+export function StudyPage({
+  locale,
+  resolvedTheme,
+}: {
+  locale: UiLocale;
+  resolvedTheme: ResolvedTheme;
+}): ReactElement {
+  const params = useParams();
+  const scopeId = params["scopeId"] === undefined ? "" : params["scopeId"];
+  const [scope, setScope] = useState<ExamScopeRecord | null>(null);
+  const [units, setUnits] = useState<Array<StudyUnitView>>([]);
+  const [problems, setProblems] = useState<Array<ProblemWithAttempts>>([]);
+  const [sessions, setSessions] = useState<Array<ChatSessionRecord>>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Array<ChatMessageRecord>>([]);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [scratchpadOpen, setScratchpadOpen] = useState(false);
+  const [synthSeed, setSynthSeed] = useState<ProblemWithAttempts | null>(null);
+
+  const reloadProblems = useCallback(async (): Promise<void> => {
+    setProblems(await api.listScopeProblems(scopeId));
+  }, [scopeId]);
+
+  const reloadUnits = useCallback(async (): Promise<void> => {
+    setUnits(await api.listStudyUnits(scopeId));
+  }, [scopeId]);
+
+  const loadMessages = useCallback(async (sessionId: string): Promise<void> => {
+    setMessages(await api.listChatMessages(sessionId));
+  }, []);
+
+  useEffect(() => {
+    if (scopeId === "") {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [loadedScope, loadedUnits, loadedProblems, loadedSessions] = await Promise.all([
+          api.getExamScope(scopeId),
+          api.listStudyUnits(scopeId),
+          api.listScopeProblems(scopeId),
+          api.listChatSessions(scopeId),
+        ]);
+        if (cancelled) {
+          return;
+        }
+        setScope(loadedScope);
+        setUnits(loadedUnits);
+        setProblems(loadedProblems);
+        const studySessions = loadedSessions.filter((session) => session.session_kind === "study");
+        setSessions(studySessions);
+        const first = studySessions[0];
+        setActiveSessionId(first === undefined ? null : first.id);
+      } catch (err) {
+        if (!cancelled) {
+          setError(errorMessage(err));
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [scopeId]);
+
+  useEffect(() => {
+    if (activeSessionId === null) {
+      setMessages([]);
+
+      return;
+    }
+    loadMessages(activeSessionId).catch((err: unknown) => setError(errorMessage(err)));
+  }, [activeSessionId, loadMessages]);
+
+  async function createSession(title: string): Promise<string> {
+    const created = await api.createChatSession(scopeId, title);
+    setSessions((prev) => [...prev, created]);
+    setActiveSessionId(created.id);
+
+    return created.id;
+  }
+
+  async function handleSendMessage(content: string, selection: SelectionContext | null): Promise<void> {
+    const sessionId =
+      activeSessionId !== null ? activeSessionId : await createSession(t(locale, "newChatSession"));
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `pending-${Date.now()}`,
+        chat_session_id: sessionId,
+        role: "user",
+        content_markdown: content,
+        selection_context_json: selection,
+        interactive_ui_json: null,
+        related_problem_id: selection === null ? null : selection.problem_id,
+      },
+    ]);
+    try {
+      await api.sendChatMessage(sessionId, content, selection);
+    } finally {
+      await Promise.all([loadMessages(sessionId), reloadUnits()]).catch((err: unknown) =>
+        setError(errorMessage(err))
+      );
+    }
+  }
+
+  async function handleSubmitAttempt(params: {
+    problemId: string;
+    answerText: string;
+    photos: Array<File>;
+  }): Promise<void> {
+    const attempt = await api.submitProblemAttempt({
+      problemId: params.problemId,
+      submittedAnswerMarkdown: params.answerText,
+      photos: params.photos,
+      chatSessionId: activeSessionId,
+    });
+    setChatOpen(true);
+    if (attempt.chat_session_id.length > 0) {
+      if (!sessions.some((session) => session.id === attempt.chat_session_id)) {
+        const refreshed = await api.listChatSessions(scopeId);
+        setSessions(refreshed.filter((session) => session.session_kind === "study"));
+      }
+      setActiveSessionId(attempt.chat_session_id);
+      await loadMessages(attempt.chat_session_id);
+    }
+    await reloadProblems();
+  }
+
+  async function handleSwitchRevision(unitId: string, revisionNumber: number): Promise<void> {
+    try {
+      const updated = await api.switchRevision(unitId, revisionNumber);
+      setUnits((prev) => prev.map((unit) => (unit.id === updated.id ? updated : unit)));
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  const loadScratchpad = useCallback(() => api.getExamScratchpad(scopeId), [scopeId]);
+  const saveScratchpad = useCallback(
+    (version: number, content: string) => api.updateExamScratchpad(scopeId, version, content),
+    [scopeId]
+  );
+
+  if (scope === null) {
+    return (
+      <div className="flex h-full items-center justify-center p-6">
+        {error !== null ? (
+          <ErrorNotice message={error} />
+        ) : (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            {t(locale, "loading")}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex h-full flex-col">
+      {error !== null ? (
+        <div className="absolute top-3 left-1/2 z-40 w-full max-w-lg -translate-x-1/2 px-4">
+          <button type="button" onClick={() => setError(null)} className="w-full cursor-pointer text-left">
+            <ErrorNotice message={error} />
+          </button>
+        </div>
+      ) : null}
+      <StudyWorkspaceView
+        locale={locale}
+        resolvedTheme={resolvedTheme}
+        scope={scope}
+        units={units}
+        problems={problems}
+        sessions={sessions}
+        activeSessionId={activeSessionId}
+        messages={messages}
+        chatOpen={chatOpen}
+        onChatOpenChange={setChatOpen}
+        onSelectSession={setActiveSessionId}
+        onCreateSession={async (title) => {
+          await createSession(title);
+        }}
+        onSendMessage={handleSendMessage}
+        onSwitchRevision={handleSwitchRevision}
+        onSubmitProblemAttempt={handleSubmitAttempt}
+        onOpenSynthesizeModal={setSynthSeed}
+        onOpenExamScratchpad={() => setScratchpadOpen(true)}
+      />
+      <ScratchpadDialog
+        locale={locale}
+        open={scratchpadOpen}
+        onOpenChange={setScratchpadOpen}
+        title={`${t(locale, "examMemory")} · ${scope.title}`}
+        load={loadScratchpad}
+        save={saveScratchpad}
+      />
+      <ProblemSynthesizerDialog
+        locale={locale}
+        open={synthSeed !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSynthSeed(null);
+          }
+        }}
+        seedProblem={synthSeed}
+        examScopeId={scope.id}
+        units={units}
+        onSynthesize={api.synthesizeProblems}
+        onGenerated={() => {
+          void Promise.all([reloadProblems(), reloadUnits()]).catch((err: unknown) =>
+            setError(errorMessage(err))
+          );
+        }}
+      />
+    </div>
+  );
+}

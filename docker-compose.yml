@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cheatsheet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cheatsheet}
+      POSTGRES_DB: ${POSTGRES_DB:-cheatsheet}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-cheatsheet} -d $${POSTGRES_DB:-cheatsheet}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-cheatsheet}:${POSTGRES_PASSWORD:-cheatsheet}@postgres:5432/${POSTGRES_DB:-cheatsheet}
+      BACKEND_BIND_ADDR: 0.0.0.0:8080
+      STORAGE_DIR: /app/storage
+      SKILLS_DIR: /app/skills
+      CLAUDE_BIN: claude
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - app_storage:/app/storage
+      - ${CLAUDE_CONFIG_DIR:-~/.claude}:/root/.claude
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+
+volumes:
+  postgres_data:
+  app_storage:

@@ -1,0 +1,374 @@
+import { ArrowRight, GraduationCap, Loader2, Plus, X } from "lucide-react";
+import { useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
+import { Link, useNavigate } from "react-router";
+import { ErrorNotice, PageShell } from "../components/page-shell";
+import { Badge, type BadgeProps } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { Textarea } from "../components/ui/textarea";
+import { api } from "../lib/api";
+import { errorMessage } from "../lib/format";
+import { t, type TranslationKey } from "../lib/i18n";
+import type {
+  ExamScopeRecord,
+  ExamScopeSourceInput,
+  TextbookRecord,
+  TextbookSectionRecord,
+  UiLocale,
+} from "../lib/types";
+import { cn } from "../lib/utils";
+
+const STATUS: Record<
+  ExamScopeRecord["generation_status"],
+  { key: TranslationKey; variant: NonNullable<BadgeProps["variant"]> }
+> = {
+  draft: { key: "statusDraft", variant: "secondary" },
+  onboarding: { key: "statusOnboarding", variant: "accent" },
+  generating: { key: "statusGenerating", variant: "warning" },
+  ready: { key: "statusReady", variant: "success" },
+  failed: { key: "statusFailed", variant: "destructive" },
+};
+
+export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
+  const [scopes, setScopes] = useState<Array<ExamScopeRecord>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+
+  useEffect(() => {
+    api
+      .listExamScopes()
+      .then(setScopes)
+      .catch((err: unknown) => setError(errorMessage(err)))
+      .finally(() => setLoading(false));
+  }, []);
+
+  return (
+    <PageShell
+      title={t(locale, "navExamScopes")}
+      actions={
+        wizardOpen ? null : (
+          <Button onClick={() => setWizardOpen(true)}>
+            <Plus aria-hidden="true" />
+            {t(locale, "createExamScope")}
+          </Button>
+        )
+      }
+    >
+      {wizardOpen ? <CreateScopeWizard locale={locale} onCancel={() => setWizardOpen(false)} /> : null}
+
+      <ErrorNotice message={error} />
+
+      {loading ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          {t(locale, "loading")}
+        </p>
+      ) : scopes.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-center">
+          <GraduationCap className="size-6 text-muted-foreground" aria-hidden="true" />
+          <p className="text-sm text-muted-foreground">{t(locale, "scopesEmpty")}</p>
+        </div>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {scopes.map((scope) => {
+            const status = STATUS[scope.generation_status];
+            const ready = scope.generation_status === "ready";
+
+            return (
+              <li key={scope.id}>
+                <Card className="flex h-full flex-col">
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-2">
+                      <CardTitle className="line-clamp-2">{scope.title}</CardTitle>
+                      <Badge variant={status.variant}>{t(locale, status.key)}</Badge>
+                    </div>
+                    {scope.description.length > 0 ? (
+                      <CardDescription className="line-clamp-2">{scope.description}</CardDescription>
+                    ) : null}
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap gap-1.5">
+                    <Badge variant="outline">
+                      {scope.output_language === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
+                    </Badge>
+                    {scope.preserve_english_terms ? (
+                      <Badge variant="outline">{t(locale, "preserveEnglishTermsLabel")}</Badge>
+                    ) : null}
+                  </CardContent>
+                  <CardFooter className="mt-auto">
+                    <Button asChild variant={ready ? "default" : "outline"} size="sm">
+                      <Link to={ready ? `/scopes/${scope.id}/study` : `/scopes/${scope.id}/onboarding`}>
+                        {ready ? t(locale, "openStudyWorkspace") : t(locale, "continueOnboarding")}
+                        <ArrowRight aria-hidden="true" />
+                      </Link>
+                    </Button>
+                  </CardFooter>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </PageShell>
+  );
+}
+
+type SelectionState = Record<string, { sections: Array<TextbookSectionRecord> | null; picked: Set<string> }>;
+
+function CreateScopeWizard({ locale, onCancel }: { locale: UiLocale; onCancel: () => void }): ReactElement {
+  const formId = useId();
+  const navigate = useNavigate();
+  const [textbooks, setTextbooks] = useState<Array<TextbookRecord>>([]);
+  const [selected, setSelected] = useState<SelectionState>({});
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [outputLanguage, setOutputLanguage] = useState<UiLocale>(locale);
+  const [preserveTerms, setPreserveTerms] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .listTextbooks()
+      .then((list) => setTextbooks(list.filter((tb) => tb.extraction_status === "completed")))
+      .catch((err: unknown) => setError(errorMessage(err)));
+  }, []);
+
+  async function toggleTextbook(id: string, checked: boolean): Promise<void> {
+    if (!checked) {
+      setSelected((prev) => {
+        const next = { ...prev };
+        delete next[id];
+
+        return next;
+      });
+
+      return;
+    }
+    setSelected((prev) => ({ ...prev, [id]: { sections: null, picked: new Set() } }));
+    try {
+      const detail = await api.getTextbookDetail(id);
+      setSelected((prev) => {
+        const current = prev[id];
+        if (current === undefined) {
+          return prev;
+        }
+
+        return { ...prev, [id]: { ...current, sections: detail.sections } };
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  function toggleSection(textbookId: string, sectionId: string, checked: boolean): void {
+    setSelected((prev) => {
+      const current = prev[textbookId];
+      if (current === undefined) {
+        return prev;
+      }
+      const picked = new Set(current.picked);
+      if (checked) {
+        picked.add(sectionId);
+      } else {
+        picked.delete(sectionId);
+      }
+
+      return { ...prev, [textbookId]: { ...current, picked } };
+    });
+  }
+
+  const selectedIds = Object.keys(selected);
+  const canSubmit = title.trim().length > 0 && selectedIds.length > 0 && !submitting;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!canSubmit) {
+      return;
+    }
+    const sources: Array<ExamScopeSourceInput> = [];
+    for (const textbookId of selectedIds) {
+      const entry = selected[textbookId];
+      if (entry === undefined) {
+        continue;
+      }
+      if (entry.picked.size === 0) {
+        sources.push({ textbook_id: textbookId, section_id: null, start_page: null, end_page: null, note: "" });
+        continue;
+      }
+      for (const sectionId of entry.picked) {
+        sources.push({ textbook_id: textbookId, section_id: sectionId, start_page: null, end_page: null, note: "" });
+      }
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const scope = await api.createExamScope({
+        title: title.trim(),
+        description: description.trim(),
+        output_language: outputLanguage,
+        preserve_english_terms: preserveTerms,
+        sources,
+      });
+      navigate(`/scopes/${scope.id}/onboarding`);
+    } catch (err) {
+      setError(errorMessage(err));
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between">
+        <CardTitle>{t(locale, "createExamScope")}</CardTitle>
+        <Button variant="ghost" size="icon-sm" onClick={onCancel} aria-label={t(locale, "cancel")}>
+          <X aria-hidden="true" />
+        </Button>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-6">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${formId}-title`}>{t(locale, "scopeTitlePlaceholder")}</Label>
+              <Input
+                id={`${formId}-title`}
+                required
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder={t(locale, "scopeTitlePlaceholder")}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${formId}-desc`}>{t(locale, "scopeDescriptionPlaceholder")}</Label>
+              <Textarea
+                id={`${formId}-desc`}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder={t(locale, "scopeDescriptionPlaceholder")}
+                rows={1}
+                className="min-h-9"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-start gap-8">
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium">{t(locale, "outputLanguageLabel")}</legend>
+              <div className="inline-flex rounded-md border border-border bg-muted p-0.5">
+                {(["ko", "en"] satisfies Array<UiLocale>).map((lang) => (
+                  <label
+                    key={lang}
+                    className={cn(
+                      "inline-flex h-8 cursor-pointer items-center rounded px-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                      outputLanguage === lang
+                        ? "bg-background font-medium shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name={`${formId}-lang`}
+                      value={lang}
+                      checked={outputLanguage === lang}
+                      onChange={() => setOutputLanguage(lang)}
+                      className="sr-only"
+                    />
+                    {lang === "ko" ? t(locale, "languageKo") : t(locale, "languageEn")}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="mt-7 flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={preserveTerms}
+                onChange={(event) => setPreserveTerms(event.target.checked)}
+                className="size-4 accent-[var(--ring)]"
+              />
+              {t(locale, "preserveEnglishTermsLabel")}
+            </label>
+          </div>
+
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-1 text-sm font-medium">{t(locale, "selectSectionsPrompt")}</legend>
+            <p className="text-xs text-muted-foreground">{t(locale, "wholeTextbook")}</p>
+            {textbooks.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+                {t(locale, "noCompletedTextbooks")}
+              </p>
+            ) : (
+              <ul className="grid gap-3 md:grid-cols-2">
+                {textbooks.map((textbook) => {
+                  const entry = selected[textbook.id];
+
+                  return (
+                    <li
+                      key={textbook.id}
+                      className={cn(
+                        "rounded-lg border px-4 py-3 transition-colors",
+                        entry === undefined ? "border-border" : "border-ring bg-accent/30"
+                      )}
+                    >
+                      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                        <input
+                          type="checkbox"
+                          checked={entry !== undefined}
+                          onChange={(event) => void toggleTextbook(textbook.id, event.target.checked)}
+                          className="size-4 accent-[var(--ring)]"
+                        />
+                        {textbook.title}
+                      </label>
+                      {entry !== undefined ? (
+                        entry.sections === null ? (
+                          <p className="mt-2 flex items-center gap-2 pl-6 text-xs text-muted-foreground">
+                            <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                            {t(locale, "loading")}
+                          </p>
+                        ) : (
+                          <ul className="mt-2 flex max-h-56 flex-col gap-1 overflow-y-auto pl-6">
+                            {entry.sections.map((section) => (
+                              <li key={section.id}>
+                                <label className="flex cursor-pointer items-start gap-2 text-sm">
+                                  <input
+                                    type="checkbox"
+                                    checked={entry.picked.has(section.id)}
+                                    onChange={(event) =>
+                                      toggleSection(textbook.id, section.id, event.target.checked)
+                                    }
+                                    className="mt-0.5 size-4 accent-[var(--ring)]"
+                                  />
+                                  <span>
+                                    {section.chapter_label.length > 0 ? `${section.chapter_label} · ` : ""}
+                                    {section.title}
+                                  </span>
+                                </label>
+                              </li>
+                            ))}
+                          </ul>
+                        )
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </fieldset>
+
+          <ErrorNotice message={error} />
+
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={onCancel}>
+              {t(locale, "cancel")}
+            </Button>
+            <Button type="submit" disabled={!canSubmit}>
+              {submitting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+              {t(locale, "startOnboardingChat")}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

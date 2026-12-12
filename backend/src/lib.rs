@@ -1,0 +1,12 @@
+pub mod agent_runtime;
+pub mod claude_auth;
+pub mod db;
+pub mod exam_scopes;
+pub mod grading;
+pub mod mcp;
+pub mod problem_bank;
+pub mod scratchpad;
+pub mod server;
+pub mod skills;
+pub mod study;
+pub mod textbooks;

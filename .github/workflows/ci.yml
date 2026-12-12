@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: cheatsheet
+          POSTGRES_PASSWORD: cheatsheet
+          POSTGRES_DB: cheatsheet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cheatsheet -d cheatsheet"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Run Rust test suite
+        run: cargo test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pnpm 12
+        run: npm install -g pnpm@12
+      - name: Install dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck, test, and build
+        working-directory: frontend
+        run: |
+          pnpm run typecheck
+          pnpm test
+          pnpm run build

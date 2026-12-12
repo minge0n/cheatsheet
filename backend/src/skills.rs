@@ -1,0 +1,126 @@
+use anyhow::Context;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputLanguage {
+    Ko,
+    En,
+}
+
+impl OutputLanguage {
+    pub fn from_db(code: &str) -> Self {
+        match code {
+            "en" => Self::En,
+            _ => Self::Ko,
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Ko => "ko",
+            Self::En => "en",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PromptLanguageContract {
+    pub output_language: OutputLanguage,
+    pub preserve_english_terms: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadedSkill {
+    pub name: String,
+    pub description: String,
+    pub body: String,
+}
+
+pub fn load_skill(skills_dir: &Path, skill_name: &str) -> anyhow::Result<LoadedSkill> {
+    let skill_path = skills_dir.join(skill_name).join("SKILL.md");
+    let raw = fs::read_to_string(&skill_path)
+        .with_context(|| format!("missing skill file at {}", skill_path.display()))?;
+
+    let trimmed = raw.trim_start();
+    let after_open = trimmed
+        .strip_prefix("---\n")
+        .or_else(|| trimmed.strip_prefix("---\r\n"))
+        .context("SKILL.md must start with YAML frontmatter `---`")?;
+
+    let (frontmatter, body) = after_open
+        .split_once("\n---\n")
+        .or_else(|| after_open.split_once("\r\n---\r\n"))
+        .context("SKILL.md missing closing YAML frontmatter `---`")?;
+
+    let mut parsed_name = None;
+    let mut parsed_description = None;
+
+    for line in frontmatter.lines() {
+        if let Some(rest) = line.strip_prefix("name:") {
+            parsed_name = Some(rest.trim().trim_matches('"').trim_matches('\'').to_string());
+        } else if let Some(rest) = line.strip_prefix("description:") {
+            parsed_description = Some(rest.trim().trim_matches('"').trim_matches('\'').to_string());
+        }
+    }
+
+    let name = parsed_name.context("SKILL.md frontmatter missing `name`")?;
+    let description = parsed_description.context("SKILL.md frontmatter missing `description`")?;
+
+    Ok(LoadedSkill {
+        name,
+        description,
+        body: body.trim().to_string(),
+    })
+}
+
+pub fn compose_system_prompt(
+    base_role_english: &str,
+    skills: &[LoadedSkill],
+    language: &PromptLanguageContract,
+    user_scratchpad: Option<&str>,
+    exam_scratchpad: Option<&str>,
+) -> String {
+    let mut sections = Vec::new();
+    sections.push(base_role_english.trim().to_string());
+
+    let lang_directive = match language.output_language {
+        OutputLanguage::Ko => {
+            let term_rule = if language.preserve_english_terms {
+                "When introducing or emphasizing technical terms, annotate canonical English technical terms in parentheses on first mention (for example, `고유값(Eigenvalue)`)."
+            } else {
+                "Write natural Korean academic prose without redundant parenthetical English translations unless unavoidable."
+            };
+            format!(
+                "## Explicit Output Language Contract\n- Target Output Language: Korean (`ko`).\n- Write every user-facing explanation, diagnostic question, problem statement, rubric comment, and interactive widget label in Korean.\n- {term_rule}\n- Keep LaTeX math syntax, directive identifiers (`:::problem{{id=\"...\"}}`, `:::interactive-ui`), and JSON keys strictly in canonical ASCII/English."
+            )
+        }
+        OutputLanguage::En => {
+            "## Explicit Output Language Contract\n- Target Output Language: English (`en`).\n- Write every user-facing explanation, diagnostic question, problem statement, rubric comment, and interactive widget label in clear academic English.\n- Keep LaTeX math syntax, directive identifiers (`:::problem{id=\"...\"}`, `:::interactive-ui`), and JSON keys strictly in canonical ASCII/English.".to_string()
+        }
+    };
+    sections.push(lang_directive);
+
+    for skill in skills {
+        sections.push(format!(
+            "## Active Domain Skill: `{}`\n{}",
+            skill.name, skill.body
+        ));
+    }
+
+    if let Some(user_mem) = user_scratchpad.map(str::trim).filter(|s| !s.is_empty()) {
+        sections.push(format!(
+            "## Global User Memory Scratchpad\n```markdown\n{user_mem}\n```"
+        ));
+    }
+
+    if let Some(exam_mem) = exam_scratchpad.map(str::trim).filter(|s| !s.is_empty()) {
+        sections.push(format!(
+            "## Exam Scope Memory Scratchpad\n```markdown\n{exam_mem}\n```"
+        ));
+    }
+
+    sections.join("\n\n")
+}

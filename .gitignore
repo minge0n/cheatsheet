@@ -9,4 +9,5 @@ build/
 uploads/
 storage/
 *.log
+*.tsbuildinfo
 .DS_Store

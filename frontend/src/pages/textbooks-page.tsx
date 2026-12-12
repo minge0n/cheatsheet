@@ -1,0 +1,385 @@
+import { BookOpen, FileText, Loader2, Upload } from "lucide-react";
+import { useCallback, useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
+import { MathMarkdown } from "../components/math-markdown";
+import { ErrorNotice, PageShell } from "../components/page-shell";
+import { Badge, type BadgeProps } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
+import { Dialog } from "../components/ui/dialog";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { api } from "../lib/api";
+import { errorMessage } from "../lib/format";
+import { t, type TranslationKey } from "../lib/i18n";
+import type { TextbookDetail, TextbookRecord, UiLocale } from "../lib/types";
+import { cn } from "../lib/utils";
+
+type ProgressUpdate = Pick<
+  TextbookRecord,
+  "extraction_status" | "total_chunks" | "completed_chunks" | "error_message"
+>;
+
+const STATUS: Record<
+  TextbookRecord["extraction_status"],
+  { key: TranslationKey; variant: NonNullable<BadgeProps["variant"]> }
+> = {
+  pending: { key: "statusPending", variant: "secondary" },
+  processing: { key: "statusProcessing", variant: "accent" },
+  completed: { key: "extractionCompleted", variant: "success" },
+  failed: { key: "statusFailed", variant: "destructive" },
+};
+
+function parseProgress(raw: unknown): ProgressUpdate | null {
+  if (typeof raw !== "object" || raw === null) {
+    return null;
+  }
+  const status = Reflect.get(raw, "extraction_status");
+  const total = Reflect.get(raw, "total_chunks");
+  const completed = Reflect.get(raw, "completed_chunks");
+  const err = Reflect.get(raw, "error_message");
+  if (
+    status !== "pending" &&
+    status !== "processing" &&
+    status !== "completed" &&
+    status !== "failed"
+  ) {
+    return null;
+  }
+
+  return {
+    extraction_status: status,
+    total_chunks: typeof total === "number" ? total : 0,
+    completed_chunks: typeof completed === "number" ? completed : 0,
+    error_message: typeof err === "string" ? err : null,
+  };
+}
+
+function isActive(textbook: TextbookRecord): boolean {
+  return textbook.extraction_status === "pending" || textbook.extraction_status === "processing";
+}
+
+export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
+  const formId = useId();
+  const [textbooks, setTextbooks] = useState<Array<TextbookRecord>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [detail, setDetail] = useState<TextbookDetail | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+
+  const reload = useCallback(async (): Promise<void> => {
+    try {
+      setTextbooks(await api.listTextbooks());
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const activeKey = textbooks.filter(isActive).map((tb) => tb.id).join(",");
+
+  useEffect(() => {
+    if (activeKey === "" || typeof EventSource === "undefined") {
+      return;
+    }
+    let retryTimer: number | undefined;
+    const sources = activeKey.split(",").map((id) => {
+      const source = new EventSource(`/api/textbooks/${id}/progress-sse`);
+      source.onmessage = (event: MessageEvent<unknown>) => {
+        if (typeof event.data !== "string") {
+          return;
+        }
+        let parsed: unknown = null;
+        try {
+          parsed = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        const update = parseProgress(parsed);
+        if (update === null) {
+          return;
+        }
+        setTextbooks((prev) => prev.map((tb) => (tb.id === id ? { ...tb, ...update } : tb)));
+        if (update.extraction_status === "completed" || update.extraction_status === "failed") {
+          source.close();
+          void reload();
+        }
+      };
+      source.onerror = () => {
+        source.close();
+        window.clearTimeout(retryTimer);
+        retryTimer = window.setTimeout(() => void reload(), 3000);
+      };
+
+      return source;
+    });
+
+    return () => {
+      window.clearTimeout(retryTimer);
+      for (const source of sources) {
+        source.close();
+      }
+    };
+  }, [activeKey, reload]);
+
+  async function handleUpload(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (file === null) {
+      return;
+    }
+    const finalTitle = title.trim().length > 0 ? title.trim() : file.name.replace(/\.[^.]+$/, "");
+    setUploading(true);
+    setError(null);
+    try {
+      const created = await api.uploadTextbook(finalTitle, file);
+      setTextbooks((prev) => [created, ...prev.filter((tb) => tb.id !== created.id)]);
+      setTitle("");
+      setFile(null);
+      setFileInputKey((key) => key + 1);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function openDetail(id: string): Promise<void> {
+    setDetailOpen(true);
+    setDetail(null);
+    setActiveSectionId(null);
+    try {
+      const loaded = await api.getTextbookDetail(id);
+      setDetail(loaded);
+      const first = loaded.sections[0];
+      setActiveSectionId(first === undefined ? null : first.id);
+    } catch (err) {
+      setDetailOpen(false);
+      setError(errorMessage(err));
+    }
+  }
+
+  const activeSection =
+    detail === null ? undefined : detail.sections.find((section) => section.id === activeSectionId);
+
+  return (
+    <PageShell title={t(locale, "navTextbooks")}>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Upload className="size-4 text-accent-foreground" aria-hidden="true" />
+            {t(locale, "uploadTextbook")}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form
+            onSubmit={(event) => void handleUpload(event)}
+            className="grid items-end gap-4 md:grid-cols-[1fr_1fr_auto]"
+          >
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${formId}-title`}>{t(locale, "textbookTitlePlaceholder")}</Label>
+              <Input
+                id={`${formId}-title`}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder={t(locale, "textbookTitlePlaceholder")}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${formId}-file`}>{t(locale, "textbookFileLabel")}</Label>
+              <Input
+                key={fileInputKey}
+                id={`${formId}-file`}
+                type="file"
+                accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
+                onChange={(event) => {
+                  const files = event.target.files;
+                  setFile(files === null ? null : files.item(0));
+                }}
+                className="cursor-pointer pt-1.5"
+              />
+            </div>
+            <Button type="submit" disabled={file === null || uploading}>
+              {uploading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+              {uploading ? t(locale, "uploading") : t(locale, "uploadTextbook")}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <ErrorNotice message={error} />
+
+      {loading ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          {t(locale, "loading")}
+        </p>
+      ) : textbooks.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-center">
+          <BookOpen className="size-6 text-muted-foreground" aria-hidden="true" />
+          <p className="text-sm text-muted-foreground">{t(locale, "noTextbooks")}</p>
+        </div>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {textbooks.map((textbook) => (
+            <li key={textbook.id}>
+              <TextbookCard locale={locale} textbook={textbook} onOpen={() => void openDetail(textbook.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        side="right"
+        title={detail === null ? t(locale, "loading") : detail.textbook.title}
+        description={detail === null ? undefined : detail.textbook.source_filename}
+        closeLabel={t(locale, "close")}
+      >
+        {detail === null ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            {t(locale, "loading")}
+          </p>
+        ) : (
+          <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
+            <nav aria-label={t(locale, "sectionsTitle")} className="flex flex-col gap-1">
+              <h3 className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {t(locale, "sectionsTitle")}
+              </h3>
+              {detail.sections.map((section) => (
+                <button
+                  key={section.id}
+                  type="button"
+                  aria-current={section.id === activeSectionId ? "true" : undefined}
+                  onClick={() => setActiveSectionId(section.id)}
+                  className={cn(
+                    "flex cursor-pointer flex-col items-start rounded-md px-2.5 py-1.5 text-left text-sm transition-colors",
+                    section.id === activeSectionId
+                      ? "bg-accent text-accent-foreground"
+                      : "hover:bg-muted"
+                  )}
+                >
+                  <span className="font-medium">
+                    {section.chapter_label.length > 0 ? `${section.chapter_label} · ` : ""}
+                    {section.title}
+                  </span>
+                  {section.start_page !== null ? (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {t(locale, "pagesLabel")} {section.start_page}
+                      {section.end_page !== null ? `–${section.end_page}` : ""}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+              {detail.extracted_markdown !== null ? (
+                <button
+                  type="button"
+                  aria-current={activeSectionId === null ? "true" : undefined}
+                  onClick={() => setActiveSectionId(null)}
+                  className={cn(
+                    "mt-2 flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-2.5 py-1.5 text-left text-sm",
+                    activeSectionId === null ? "bg-accent text-accent-foreground" : "hover:bg-muted"
+                  )}
+                >
+                  <FileText className="size-4" aria-hidden="true" />
+                  {t(locale, "extractedMarkdownTitle")}
+                </button>
+              ) : null}
+            </nav>
+            <div className="min-w-0">
+              {activeSection !== undefined ? (
+                <MathMarkdown markdown={activeSection.content_markdown} />
+              ) : detail.extracted_markdown !== null ? (
+                <MathMarkdown markdown={detail.extracted_markdown} />
+              ) : (
+                <p className="text-sm text-muted-foreground">—</p>
+              )}
+            </div>
+          </div>
+        )}
+      </Dialog>
+    </PageShell>
+  );
+}
+
+function TextbookCard({
+  locale,
+  textbook,
+  onOpen,
+}: {
+  locale: UiLocale;
+  textbook: TextbookRecord;
+  onOpen: () => void;
+}): ReactElement {
+  const status = STATUS[textbook.extraction_status];
+  const percent =
+    textbook.total_chunks > 0
+      ? Math.round((textbook.completed_chunks / textbook.total_chunks) * 100)
+      : 0;
+
+  return (
+    <Card className="flex h-full flex-col">
+      <CardHeader>
+        <div className="flex items-start justify-between gap-2">
+          <CardTitle className="line-clamp-2">{textbook.title}</CardTitle>
+          <Badge variant={status.variant}>
+            {isActive(textbook) ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+            {t(locale, status.key)}
+          </Badge>
+        </div>
+        <CardDescription className="truncate font-mono text-xs">
+          {textbook.source_filename} · {textbook.source_format.toUpperCase()}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="mt-auto flex flex-col gap-3">
+        {isActive(textbook) ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>{t(locale, "extractingChunks")}</span>
+              <span className="tabular-nums">
+                {textbook.completed_chunks}/{textbook.total_chunks}
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+              aria-label={t(locale, "extractingChunks")}
+              className="h-1.5 overflow-hidden rounded-full bg-muted"
+            >
+              <div
+                className="h-full rounded-full bg-[var(--ring)] transition-[width] duration-500 ease-out"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+        {textbook.error_message !== null ? (
+          <p className="line-clamp-3 text-xs text-destructive">{textbook.error_message}</p>
+        ) : null}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onOpen}
+          disabled={textbook.extraction_status !== "completed"}
+          className="w-fit"
+        >
+          <BookOpen aria-hidden="true" />
+          {t(locale, "viewDetails")}
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}

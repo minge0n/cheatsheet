@@ -1,5 +1,13 @@
-import { BookOpen, FileText, Loader2, Upload } from "lucide-react";
-import { useCallback, useEffect, useId, useState, type FormEvent, type ReactElement } from "react";
+import { BookOpen, FileText, Loader2, Upload, X } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type ReactElement,
+} from "react";
 import { MathMarkdown } from "../components/math-markdown";
 import { ErrorNotice, PageShell } from "../components/page-shell";
 import { Badge, type BadgeProps } from "../components/ui/badge";
@@ -58,6 +66,32 @@ function isActive(textbook: TextbookRecord): boolean {
   return textbook.extraction_status === "pending" || textbook.extraction_status === "processing";
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isAcceptedTextbookFile(candidate: File): boolean {
+  const lower = candidate.name.toLowerCase();
+  if (
+    lower.endsWith(".pdf") ||
+    lower.endsWith(".md") ||
+    lower.endsWith(".markdown") ||
+    lower.endsWith(".txt")
+  ) {
+    return true;
+  }
+
+  return (
+    candidate.type === "application/pdf" ||
+    candidate.type === "text/markdown" ||
+    candidate.type === "text/plain"
+  );
+}
+
 export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
   const formId = useId();
   const [textbooks, setTextbooks] = useState<Array<TextbookRecord>>([]);
@@ -66,6 +100,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [detail, setDetail] = useState<TextbookDetail | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -168,6 +203,35 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
     }
   }
 
+  function handleTextbookDragOver(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!uploading) {
+      setDragActive(true);
+    }
+  }
+
+  function handleTextbookDragLeave(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragActive(false);
+  }
+
+  function handleTextbookDrop(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragActive(false);
+    if (uploading) {
+      return;
+    }
+    const droppedFiles = Array.from(event.dataTransfer.files);
+    const matched = droppedFiles.find(isAcceptedTextbookFile);
+    const chosen = matched !== undefined ? matched : droppedFiles[0];
+    if (chosen !== undefined) {
+      setFile(chosen);
+    }
+  }
+
   const activeSection =
     detail === null ? undefined : detail.sections.find((section) => section.id === activeSectionId);
 
@@ -183,35 +247,87 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
         <CardContent>
           <form
             onSubmit={(event) => void handleUpload(event)}
-            className="grid items-end gap-4 md:grid-cols-[1fr_1fr_auto]"
+            className="flex flex-col gap-4"
           >
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={`${formId}-title`}>{t(locale, "textbookTitlePlaceholder")}</Label>
-              <Input
-                id={`${formId}-title`}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder={t(locale, "textbookTitlePlaceholder")}
-              />
+            <input
+              key={fileInputKey}
+              id={`${formId}-file`}
+              type="file"
+              accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
+              onChange={(event) => {
+                const files = event.target.files;
+                setFile(files === null ? null : files.item(0));
+              }}
+              disabled={uploading}
+              className="sr-only"
+            />
+
+            <label
+              htmlFor={`${formId}-file`}
+              data-testid="textbook-dropzone"
+              onDragEnter={handleTextbookDragOver}
+              onDragOver={handleTextbookDragOver}
+              onDragLeave={handleTextbookDragLeave}
+              onDrop={handleTextbookDrop}
+              className={cn(
+                "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-5 py-7 text-center transition-colors",
+                dragActive
+                  ? "border-ring bg-accent/60 text-accent-foreground ring-2 ring-ring/20"
+                  : "border-border bg-muted/25 hover:border-ring/60 hover:bg-muted/50",
+                uploading ? "pointer-events-none opacity-60" : ""
+              )}
+            >
+              <Upload className="size-6 text-muted-foreground" aria-hidden="true" />
+              {file === null ? (
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-medium text-foreground">
+                    {dragActive ? t(locale, "textbookDropActive") : t(locale, "textbookDropHint")}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{t(locale, "textbookFileLabel")}</span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <FileText className="size-4 text-accent-foreground" aria-hidden="true" />
+                  <span className="font-medium text-sm text-foreground">{file.name}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {formatFileSize(file.size)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t(locale, "clearFile")}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setFile(null);
+                      setFileInputKey((key) => key + 1);
+                    }}
+                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </label>
+
+            <div className="grid items-end gap-3 md:grid-cols-[1fr_auto]">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor={`${formId}-title`}>{t(locale, "textbookTitlePlaceholder")}</Label>
+                <Input
+                  id={`${formId}-title`}
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder={
+                    file === null
+                      ? t(locale, "textbookTitlePlaceholder")
+                      : file.name.replace(/\.[^.]+$/, "")
+                  }
+                />
+              </div>
+              <Button type="submit" disabled={file === null || uploading}>
+                {uploading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                {uploading ? t(locale, "uploading") : t(locale, "uploadTextbook")}
+              </Button>
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={`${formId}-file`}>{t(locale, "textbookFileLabel")}</Label>
-              <Input
-                key={fileInputKey}
-                id={`${formId}-file`}
-                type="file"
-                accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
-                onChange={(event) => {
-                  const files = event.target.files;
-                  setFile(files === null ? null : files.item(0));
-                }}
-                className="cursor-pointer pt-1.5"
-              />
-            </div>
-            <Button type="submit" disabled={file === null || uploading}>
-              {uploading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-              {uploading ? t(locale, "uploading") : t(locale, "uploadTextbook")}
-            </Button>
           </form>
         </CardContent>
       </Card>

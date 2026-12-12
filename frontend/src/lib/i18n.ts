@@ -141,6 +141,11 @@ const KO = {
   mainNavigation: "주 메뉴",
   selectionAction: "선택한 내용",
   problemFilterLabel: "문제 필터",
+  textbookDropHint: "PDF · Markdown · TXT 파일을 여기에 드래그하여 놓거나 클릭해서 선택하세요",
+  textbookDropActive: "여기에 파일을 놓아 첨부하세요",
+  clearFile: "파일 선택 취소",
+  photoDropHint: "풀이 사진을 여러 장 드래그하여 놓거나 클릭·붙여넣기(Ctrl+V)로 첨부",
+  photoDropActive: "여기에 풀이 사진을 놓으세요",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -286,6 +291,11 @@ const EN: Record<TranslationKey, string> = {
   mainNavigation: "Main navigation",
   selectionAction: "Selected text",
   problemFilterLabel: "Problem filter",
+  textbookDropHint: "Drag & drop a PDF, Markdown, or TXT file here, or click to browse",
+  textbookDropActive: "Drop file here to attach",
+  clearFile: "Clear selected file",
+  photoDropHint: "Drag & drop multiple solution photos here, click, or paste (Ctrl+V)",
+  photoDropActive: "Drop solution photos here",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

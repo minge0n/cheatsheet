@@ -9,7 +9,15 @@ import {
   Star,
   X,
 } from "lucide-react";
-import { useId, useState, type ChangeEvent, type FormEvent, type ReactElement } from "react";
+import {
+  useId,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
+  type FormEvent,
+  type ReactElement,
+} from "react";
 import { t, type TranslationKey } from "../lib/i18n";
 import type { ProblemAttemptView, ProblemWithAttempts, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
@@ -71,6 +79,7 @@ export function ProblemCard({
   const [answerText, setAnswerText] = useState("");
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Array<File>>([]);
+  const [photoDragActive, setPhotoDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attemptsOpen, setAttemptsOpen] = useState(true);
 
@@ -80,18 +89,66 @@ export function ProblemCard({
     !submitting && (answerText.trim().length > 0 || photos.length > 0 || selectedChoice !== null);
   const attempts = [...problem.attempts].reverse();
 
+  function appendPhotoFiles(incoming: Array<File>): void {
+    const imageFiles = incoming.filter(
+      (candidate) =>
+        candidate.type.startsWith("image/") ||
+        /\.(png|jpe?g|webp|gif|heic|bmp)$/i.test(candidate.name)
+    );
+    const accepted = imageFiles.length > 0 ? imageFiles : incoming;
+    if (accepted.length === 0) {
+      return;
+    }
+    setPhotos((prev) => {
+      const seen = new Set(prev.map(fileKey));
+
+      return [...prev, ...accepted.filter((file) => !seen.has(fileKey(file)))];
+    });
+  }
+
   function handleFiles(event: ChangeEvent<HTMLInputElement>): void {
     const list = event.target.files;
     if (list === null) {
       return;
     }
-    const incoming = Array.from(list);
-    setPhotos((prev) => {
-      const seen = new Set(prev.map(fileKey));
-
-      return [...prev, ...incoming.filter((file) => !seen.has(fileKey(file)))];
-    });
+    appendPhotoFiles(Array.from(list));
     event.target.value = "";
+  }
+
+  function handlePhotoDragOver(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!submitting) {
+      setPhotoDragActive(true);
+    }
+  }
+
+  function handlePhotoDragLeave(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    event.stopPropagation();
+    setPhotoDragActive(false);
+  }
+
+  function handlePhotoDrop(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    event.stopPropagation();
+    setPhotoDragActive(false);
+    if (submitting) {
+      return;
+    }
+    appendPhotoFiles(Array.from(event.dataTransfer.files));
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>): void {
+    if (submitting) {
+      return;
+    }
+    const pastedFiles = Array.from(event.clipboardData.files).filter((item) =>
+      item.type.startsWith("image/")
+    );
+    if (pastedFiles.length > 0) {
+      appendPhotoFiles(pastedFiles);
+    }
   }
 
   function removePhoto(target: File): void {
@@ -196,6 +253,7 @@ export function ProblemCard({
           <Textarea
             value={answerText}
             onChange={(event) => setAnswerText(event.target.value)}
+            onPaste={handlePaste}
             placeholder={t(locale, "answerPlaceholder")}
             rows={3}
             className="font-mono text-[13px]"
@@ -213,6 +271,32 @@ export function ProblemCard({
               disabled={submitting}
               className="sr-only"
             />
+            <label
+              htmlFor={inputId}
+              data-testid={"problem-photo-dropzone-" + problem.id}
+              onDragEnter={handlePhotoDragOver}
+              onDragOver={handlePhotoDragOver}
+              onDragLeave={handlePhotoDragLeave}
+              onDrop={handlePhotoDrop}
+              className={cn(
+                "flex cursor-pointer flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed px-3.5 py-3 text-xs transition-colors",
+                photoDragActive
+                  ? "border-ring bg-accent/60 text-accent-foreground ring-2 ring-ring/20"
+                  : "border-border bg-muted/20 text-muted-foreground hover:border-ring/60 hover:bg-muted/50 hover:text-foreground",
+                submitting ? "pointer-events-none opacity-50" : ""
+              )}
+            >
+              <ImagePlus className="size-4 shrink-0" aria-hidden="true" />
+              <span className="font-medium">
+                {photoDragActive ? t(locale, "photoDropActive") : t(locale, "uploadPhotos")}
+              </span>
+              <span className="hidden sm:inline">· {t(locale, "photoDropHint")}</span>
+              {photos.length > 0 ? (
+                <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground tabular-nums">
+                  {photos.length}
+                </span>
+              ) : null}
+            </label>
             {photos.length > 0 ? (
               <ul className="flex flex-wrap gap-1.5">
                 {photos.map((file) => (
@@ -242,23 +326,8 @@ export function ProblemCard({
             </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <label
-              htmlFor={inputId}
-              className={cn(
-                "inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted",
-                submitting ? "pointer-events-none opacity-50" : ""
-              )}
-            >
-              <ImagePlus className="size-4" aria-hidden="true" />
-              {t(locale, "uploadPhotos")}
-              {photos.length > 0 ? (
-                <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground tabular-nums">
-                  {photos.length}
-                </span>
-              ) : null}
-            </label>
-            <Button type="submit" disabled={!canSubmit} className="ml-auto">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="submit" disabled={!canSubmit}>
               {submitting ? (
                 <Loader2 className="animate-spin" aria-hidden="true" />
               ) : (

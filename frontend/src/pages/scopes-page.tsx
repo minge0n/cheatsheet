@@ -1,4 +1,4 @@
-import { ArrowRight, GraduationCap, Loader2, Plus, X } from "lucide-react";
+import { ArrowRight, GraduationCap, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { type FormEvent, type ReactElement, useEffect, useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ErrorNotice, PageShell } from "../components/page-shell";
@@ -52,10 +52,25 @@ const STATUS: Record<
 };
 
 export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
+  const navigate = useNavigate();
   const [scopes, setScopes] = useState<Array<ExamScopeRecord>>([]);
   const [loading, setLoading] = useState(true);
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+
+  async function handleRegenerate(scopeId: string): Promise<void> {
+    setRegeneratingId(scopeId);
+    setError(null);
+    try {
+      await api.generateScopeMaterials(scopeId);
+      navigate(`/scopes/${scopeId}/onboarding`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setRegeneratingId(null);
+    }
+  }
 
   useEffect(() => {
     api
@@ -182,7 +197,7 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
                       </p>
                     ) : null}
                   </CardContent>
-                  <CardFooter className="mt-auto">
+                  <CardFooter className="mt-auto flex flex-wrap gap-2">
                     <Button
                       asChild
                       variant={ready ? "default" : "outline"}
@@ -196,6 +211,23 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
                         <ArrowRight aria-hidden="true" />
                       </Link>
                     </Button>
+                    {ready || scope.generation_status === "failed" ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={regeneratingId === scope.id}
+                        onClick={() => void handleRegenerate(scope.id)}
+                        className="w-full sm:w-auto"
+                      >
+                        {regeneratingId === scope.id ? (
+                          <Loader2 className="animate-spin" aria-hidden="true" />
+                        ) : (
+                          <RefreshCw aria-hidden="true" />
+                        )}
+                        {t(locale, "regenerateScope")}
+                      </Button>
+                    ) : null}
                   </CardFooter>
                 </Card>
               </li>

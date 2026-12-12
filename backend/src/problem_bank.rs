@@ -316,11 +316,17 @@ pub async fn synthesize_problems_into_bank(
         }
     }
 
+    let user_settings = get_user_settings(pool, user_id).await.ok();
     let (output_lang, preserve_en) = if let Some(scope_id) = input.exam_scope_id {
         let scope = get_exam_scope(pool, scope_id).await?;
         (
             OutputLanguage::from_db(&scope.output_language),
             scope.preserve_english_terms,
+        )
+    } else if let Some(settings) = &user_settings {
+        (
+            OutputLanguage::from_db(&settings.default_output_language),
+            settings.default_preserve_english_terms,
         )
     } else {
         (OutputLanguage::Ko, true)
@@ -344,7 +350,6 @@ pub async fn synthesize_problems_into_bank(
         input.variation_goal, seed_descriptions
     );
 
-    let user_settings = get_user_settings(pool, user_id).await.ok();
     let subagent_model = user_settings
         .as_ref()
         .map(|s| s.subagent_model.as_str())

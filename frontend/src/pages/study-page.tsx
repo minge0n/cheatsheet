@@ -1,6 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { ErrorNotice } from "../components/page-shell";
 import { ProblemSynthesizerDialog } from "../components/problem-synthesizer-dialog";
 import { ScratchpadDialog } from "../components/scratchpad-dialog";
@@ -35,6 +35,7 @@ export function StudyPage({
   resolvedTheme: ResolvedTheme;
 }): ReactElement {
   const params = useParams();
+  const navigate = useNavigate();
   const scopeId = params.scopeId === undefined ? "" : params.scopeId;
   const [scope, setScope] = useState<ExamScopeRecord | null>(null);
   const [units, setUnits] = useState<Array<StudyUnitView>>([]);
@@ -170,6 +171,15 @@ export function StudyPage({
     }
   }
 
+  async function handleRegenerateScope(): Promise<void> {
+    try {
+      await api.generateScopeMaterials(scopeId);
+      navigate(`/scopes/${scopeId}/onboarding`);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   const loadScratchpad = useCallback(() => api.getExamScratchpad(scopeId), [scopeId]);
   const saveScratchpad = useCallback(
     (version: number, content: string) => api.updateExamScratchpad(scopeId, version, content),
@@ -224,6 +234,7 @@ export function StudyPage({
         onSubmitProblemAttempt={handleSubmitAttempt}
         onOpenSynthesizeModal={setSynthSeed}
         onOpenExamScratchpad={() => setScratchpadOpen(true)}
+        onRegenerateScope={() => void handleRegenerateScope()}
       />
       <ScratchpadDialog
         locale={locale}

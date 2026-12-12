@@ -4,8 +4,9 @@ use crate::db::{
     UserProfile, UserSettings, get_user_settings, update_user_preferences, update_user_settings,
 };
 use crate::exam_scopes::{
-    CreateExamScopeInput, advance_onboarding_chat, create_exam_scope, get_exam_scope,
-    list_exam_scopes, spawn_background_scope_generation,
+    CreateExamScopeInput, advance_onboarding_chat, create_exam_scope,
+    ensure_scope_problems_localized, get_exam_scope, list_exam_scopes,
+    spawn_background_scope_generation,
 };
 use crate::grading::{
     ProblemAttemptView, UploadedSolutionImage, list_problem_attempts,
@@ -954,6 +955,13 @@ async fn post_attach_bank_problem_handler(
     .fetch_one(&state.pool)
     .await?;
 
+    let scope = get_exam_scope(&state.pool, req.exam_scope_id).await?;
+    let attach_reason = if scope.output_language == "en" {
+        "Attached from Problem Bank"
+    } else {
+        "문제은행에서 추가됨"
+    };
+
     let cloned_id = Uuid::new_v4();
     let mut tx = state.pool.begin().await?;
 
@@ -965,7 +973,7 @@ async fn post_attach_bank_problem_handler(
             reference_solution_markdown, grading_rubric_markdown, concept_tags,
             is_recommended, recommendation_reason, in_problem_bank
         )
-        VALUES ($1, $2, 'ai_generated', $3, $4, $5, 999, $6, $7, $8, $9, $10, $11, $12, TRUE, 'Attached from Problem Bank', FALSE)
+        VALUES ($1, $2, 'ai_generated', $3, $4, $5, 999, $6, $7, $8, $9, $10, $11, $12, TRUE, $13, FALSE)
         "#,
     )
     .bind(cloned_id)
@@ -980,6 +988,7 @@ async fn post_attach_bank_problem_handler(
     .bind(orig.try_get::<String, _>("reference_solution_markdown")?)
     .bind(orig.try_get::<String, _>("grading_rubric_markdown")?)
     .bind(orig.try_get::<Value, _>("concept_tags")?)
+    .bind(attach_reason)
     .execute(&mut *tx)
     .await?;
 
@@ -1000,6 +1009,13 @@ async fn post_attach_bank_problem_handler(
     .await?;
 
     tx.commit().await?;
+
+    let _ = ensure_scope_problems_localized(
+        &state.pool,
+        state.agent_runtime.clone(),
+        req.exam_scope_id,
+    )
+    .await;
 
     Ok(Json(json!({
         "attached_problem_id": cloned_id,

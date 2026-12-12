@@ -86,6 +86,30 @@ struct RecommendedProblemItem {
 }
 
 #[derive(Debug, Clone)]
+struct ProblemToLocalize {
+    id: Uuid,
+    prompt_markdown: String,
+    choices: Vec<String>,
+    reference_solution_markdown: String,
+    grading_rubric_markdown: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct LocalizedProblemsPayload {
+    localized_problems: Vec<LocalizedProblemItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LocalizedProblemItem {
+    id: String,
+    prompt_markdown: String,
+    #[serde(default)]
+    choices: Vec<String>,
+    reference_solution_markdown: String,
+    grading_rubric_markdown: String,
+}
+
+#[derive(Debug, Clone)]
 struct SelectedSectionRow {
     textbook_id: Uuid,
     textbook_title: String,
@@ -736,6 +760,8 @@ async fn generate_study_materials_inner(
         }
     }
 
+    let _ = ensure_scope_problems_localized(pool, runtime.clone(), exam_scope_id).await?;
+
     let scope_problem_rows = sqlx::query(
         "SELECT id, textbook_id, textbook_section_id, prompt_markdown, difficulty, concept_tags FROM problems WHERE exam_scope_id = $1 ORDER BY display_order ASC",
     )
@@ -1136,6 +1162,293 @@ async fn ensure_scope_problems_cloned(
     Ok(())
 }
 
+fn contains_hangul(text: &str) -> bool {
+    text.chars()
+        .any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c) || ('\u{3131}'..='\u{318E}').contains(&c))
+}
+
+fn strip_math_and_code_prose(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut in_inline_math = false;
+    let mut in_display_math = false;
+    let mut in_code = false;
+
+    while let Some(ch) = chars.next() {
+        if ch == '`' && !in_inline_math && !in_display_math {
+            in_code = !in_code;
+            continue;
+        }
+        if in_code {
+            continue;
+        }
+        if ch == '$' {
+            if chars.peek() == Some(&'$') {
+                let _ = chars.next();
+                in_display_math = !in_display_math;
+                continue;
+            }
+            if !in_display_math {
+                in_inline_math = !in_inline_math;
+                continue;
+            }
+        }
+        if in_inline_math || in_display_math {
+            continue;
+        }
+        if ch == '\\' {
+            while let Some(&next_ch) = chars.peek() {
+                if next_ch.is_ascii_alphabetic() {
+                    let _ = chars.next();
+                } else {
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push(ch);
+    }
+
+    out
+}
+
+fn text_needs_localization(text: &str, target: OutputLanguage) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    match target {
+        OutputLanguage::Ko => {
+            if contains_hangul(trimmed) {
+                return false;
+            }
+            let prose = strip_math_and_code_prose(trimmed);
+            let latin_letters = prose.chars().filter(|c| c.is_ascii_alphabetic()).count();
+            latin_letters >= 10
+        }
+        OutputLanguage::En => contains_hangul(trimmed),
+    }
+}
+
+fn problem_needs_localization(prob: &ProblemToLocalize, target: OutputLanguage) -> bool {
+    text_needs_localization(&prob.prompt_markdown, target)
+        || text_needs_localization(&prob.reference_solution_markdown, target)
+        || prob
+            .choices
+            .iter()
+            .any(|choice| text_needs_localization(choice, target))
+}
+
+fn problem_localization_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "localized_problems": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": { "type": "string" },
+                        "prompt_markdown": { "type": "string" },
+                        "choices": { "type": "array", "items": { "type": "string" } },
+                        "reference_solution_markdown": { "type": "string" },
+                        "grading_rubric_markdown": { "type": "string" }
+                    },
+                    "required": [
+                        "id",
+                        "prompt_markdown",
+                        "choices",
+                        "reference_solution_markdown",
+                        "grading_rubric_markdown"
+                    ]
+                }
+            }
+        },
+        "required": ["localized_problems"]
+    })
+}
+
+pub async fn ensure_scope_problems_localized(
+    pool: &PgPool,
+    runtime: Arc<dyn AgentRuntime>,
+    exam_scope_id: Uuid,
+) -> anyhow::Result<usize> {
+    let scope = get_exam_scope(pool, exam_scope_id).await?;
+    ensure_scope_problems_cloned(pool, scope.user_id, exam_scope_id).await?;
+    let target_lang = OutputLanguage::from_db(&scope.output_language);
+
+    let rows = sqlx::query(
+        r#"
+        SELECT id, prompt_markdown, choices_json, reference_solution_markdown, grading_rubric_markdown
+        FROM problems
+        WHERE exam_scope_id = $1
+        ORDER BY display_order ASC
+        "#,
+    )
+    .bind(exam_scope_id)
+    .fetch_all(pool)
+    .await?;
+
+    let mut to_localize = Vec::new();
+    for row in rows {
+        let choices_val: Value = row.try_get("choices_json")?;
+        let prob = ProblemToLocalize {
+            id: row.try_get("id")?,
+            prompt_markdown: row.try_get("prompt_markdown")?,
+            choices: serde_json::from_value(choices_val).unwrap_or_default(),
+            reference_solution_markdown: row.try_get("reference_solution_markdown")?,
+            grading_rubric_markdown: row.try_get("grading_rubric_markdown")?,
+        };
+        if problem_needs_localization(&prob, target_lang) {
+            to_localize.push(prob);
+        }
+    }
+
+    if to_localize.is_empty() {
+        return Ok(0);
+    }
+
+    let user_settings = get_user_settings(pool, scope.user_id).await.ok();
+    let concurrency = user_settings
+        .as_ref()
+        .map(|s| s.extraction_concurrency as usize)
+        .unwrap_or(6)
+        .max(1);
+    let subagent_model = user_settings
+        .as_ref()
+        .map(|s| s.subagent_model.as_str())
+        .filter(|m| *m != "default")
+        .map(ToOwned::to_owned)
+        .or_else(|| Some("sonnet".to_string()));
+    let autocompact = user_settings
+        .as_ref()
+        .map(|s| s.context_window_tokens as u32)
+        .or(Some(800_000));
+
+    let system_prompt = compose_system_prompt(
+        "You are an academic exam problem localization subagent. Translate every problem statement, choice option, reference solution, and grading rubric into the target output language while preserving 100% of mathematical expressions, LaTeX notation, problem numbers, numerical values, SI units, and exact UUID identifiers.",
+        &[],
+        &PromptLanguageContract {
+            output_language: target_lang,
+            preserve_english_terms: scope.preserve_english_terms,
+        },
+        None,
+        None,
+    );
+    let schema = problem_localization_schema();
+    let semaphore = Arc::new(Semaphore::new(concurrency));
+
+    let batches: Vec<Vec<ProblemToLocalize>> =
+        to_localize.chunks(10).map(|chunk| chunk.to_vec()).collect();
+    let mut tasks = Vec::with_capacity(batches.len());
+
+    for batch in batches {
+        let sem = semaphore.clone();
+        let rt = runtime.clone();
+        let sys = system_prompt.clone();
+        let sch = schema.clone();
+        let db = pool.clone();
+        let model_choice = subagent_model.clone();
+
+        tasks.push(tokio::spawn(async move {
+            let _permit = sem.acquire_owned().await?;
+            let mut prompt = String::from(
+                "Localize every problem below into the target output language specified in your system prompt.\n- Keep each `id` byte-for-byte identical.\n- Preserve every `$...$` and `$$...$$` formula, number, variable symbol, and choice count (`[]` when empty).\n- Translate English headers such as `**Problem 30-1**` into natural Korean (`**문제 30-1**`) when target language is Korean (`ko`), or vice versa for English (`en`).\n\n",
+            );
+
+            for item in &batch {
+                let choices_str = serde_json::to_string(&item.choices).unwrap_or_else(|_| "[]".to_string());
+                prompt.push_str(&format!(
+                    "### Problem ID: {}\nPrompt:\n{}\n\nChoices JSON:\n{}\n\nReference Solution:\n{}\n\nGrading Rubric:\n{}\n\n---\n\n",
+                    item.id,
+                    item.prompt_markdown,
+                    choices_str,
+                    item.reference_solution_markdown,
+                    item.grading_rubric_markdown
+                ));
+            }
+
+            let completion = match rt
+                .run(AgentInvocation {
+                    system_prompt: sys,
+                    input: AgentPromptInput {
+                        text: prompt,
+                        images: Vec::new(),
+                    },
+                    json_schema: Some(sch),
+                    mcp_server_url: None,
+                    model: model_choice,
+                    autocompact_tokens: autocompact,
+                })
+                .await
+            {
+                Ok(c) => c,
+                Err(err) => {
+                    tracing::warn!("problem localization batch skipped due to runtime error: {}", err);
+                    return Ok::<usize, anyhow::Error>(0);
+                }
+            };
+
+            let parsed_opt: Option<LocalizedProblemsPayload> =
+                if let Some(val) = completion.structured_output {
+                    serde_json::from_value(val).ok()
+                } else {
+                    let trimmed = completion.text.trim();
+                    let slice = if let (Some(s), Some(e)) = (trimmed.find('{'), trimmed.rfind('}')) {
+                        &trimmed[s..=e]
+                    } else {
+                        trimmed
+                    };
+                    serde_json::from_str(slice).ok()
+                };
+
+            let Some(payload) = parsed_opt else {
+                return Ok(0);
+            };
+
+            let mut updated_count = 0usize;
+            for loc in payload.localized_problems {
+                let Ok(pid) = Uuid::parse_str(loc.id.trim()) else {
+                    continue;
+                };
+                if loc.prompt_markdown.trim().is_empty() {
+                    continue;
+                }
+                let res = sqlx::query(
+                    r#"
+                    UPDATE problems
+                    SET prompt_markdown = $3,
+                        choices_json = $4,
+                        reference_solution_markdown = $5,
+                        grading_rubric_markdown = $6
+                    WHERE id = $1 AND exam_scope_id = $2
+                    "#,
+                )
+                .bind(pid)
+                .bind(exam_scope_id)
+                .bind(loc.prompt_markdown.trim())
+                .bind(serde_json::to_value(&loc.choices)?)
+                .bind(loc.reference_solution_markdown.trim())
+                .bind(loc.grading_rubric_markdown.trim())
+                .execute(&db)
+                .await?;
+                if res.rows_affected() > 0 {
+                    updated_count += 1;
+                }
+            }
+
+            Ok(updated_count)
+        }));
+    }
+
+    let mut total_localized = 0usize;
+    for res in join_all(tasks).await {
+        total_localized += res??;
+    }
+
+    Ok(total_localized)
+}
+
 pub async fn inspect_scope_syllabus_data(
     pool: &PgPool,
     exam_scope_id: Uuid,
@@ -1296,7 +1609,7 @@ pub async fn dispatch_unit_plans_subagents(
     let author_skill = load_skill(skills_dir, "study-note-author")?;
     let ui_skill = load_skill(skills_dir, "open-intelligent-ui")?;
     let system_prompt = compose_system_prompt(
-        "You are a focused study-unit authoring subagent writing one deep, exam-ready unit with native LaTeX derivations, interactive sandbox widgets, and problem placements.",
+        "You are a focused study-unit authoring subagent turning dense textbook material into an intuition-first, richly illustrated exam study guide with plain-language mental models, inline fenced ```svg schematic diagrams, interactive sandbox widgets, step-by-step equation anatomy, and inline problem placements.",
         &[author_skill, ui_skill],
         &PromptLanguageContract {
             output_language: OutputLanguage::from_db(&scope.output_language),
@@ -1527,6 +1840,7 @@ pub async fn dispatch_unit_plans_subagents(
             "unit_index": idx,
             "title": unit.title,
             "markdown_chars": unit.content_markdown.len(),
+            "svg_diagram_count": unit.content_markdown.matches("```svg").count(),
             "interactive_widget_count": unit.content_markdown.matches(":::interactive-ui").count(),
             "assigned_problem_count": assigned_probs.len(),
             "recommended_problem_count": rec_count,
@@ -1627,6 +1941,8 @@ pub async fn orchestrate_study_materials_generation(
     exam_scope_id: Uuid,
 ) -> anyhow::Result<ExamScopeRecord> {
     let scope = get_exam_scope(pool, exam_scope_id).await?;
+    ensure_scope_problems_cloned(pool, scope.user_id, exam_scope_id).await?;
+    let _ = ensure_scope_problems_localized(pool, runtime.clone(), exam_scope_id).await?;
     let user_settings = get_user_settings(pool, scope.user_id).await.ok();
     let main_model = user_settings
         .as_ref()

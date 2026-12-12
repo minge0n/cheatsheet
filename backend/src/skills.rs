@@ -99,7 +99,7 @@ All study notes, chat replies, problem statements, and grading feedback render t
 1. **LaTeX Mathematics**:
    - Inline math: `$f(x) = \int_0^x g(t)\,dt$`.
    - Display math: `$$\begin{aligned} ... \end{aligned}$$` or `$$\begin{pmatrix} ... \end{pmatrix}$$`.
-   - Korean Hangul inside formulas (such as `$\text{돌림힘} = rF\sin\phi$`) is natively supported and automatically rendered in the UI typeface alongside KaTeX math glyphs.
+   - Hangul inside `\text{...}` in formulas is natively supported and automatically rendered in the UI typeface alongside KaTeX math glyphs.
    - Never emit JSX/MDX `import` statements or `<CustomComponent />` tags.
 2. **Normalized Problem Embed Formula**:
    ```markdown
@@ -107,7 +107,16 @@ All study notes, chat replies, problem statements, and grading feedback render t
    :::
    ```
    Reference existing/scope problems exclusively via `:::problem{id="<PROBLEM_UUID>"}` on its own line closed by `:::` so student solution photos, transcriptions, and grading records stay normalized across document revisions.
-3. **Interactive Sandboxed Widget Formula (`OpenIntelligentUI`)**:
+3. **Inline Schematic Diagram Formula (Fenced `svg`)**:
+   ````markdown
+   ```svg
+   <svg viewBox="0 0 560 200" xmlns="http://www.w3.org/2000/svg">
+     <!-- Theme-safe schematic vectors, arrows, circuits, rays, free-body or cycle diagrams -->
+   </svg>
+   ```
+   ````
+   Fenced ```` ```svg ```` blocks render directly as responsive inline vector figures inside study notes and chat replies without JSON escaping. Always set an explicit `viewBox` and use theme-adaptive CSS color tokens (`currentColor`, `var(--primary)`, `var(--destructive)`, `var(--muted-foreground)`, `var(--border)`, `var(--muted)`) instead of hardcoded `#000` or `#fff` so every diagram remains legible in both Light and Dark mode.
+4. **Interactive Sandboxed Widget Formula (`OpenIntelligentUI`)**:
    ```markdown
    :::interactive-ui
    {"title":"Widget Title","initialHeight":320,"css":"...","html":"...","jsFunctions":"...","jsExpressions":"..."}

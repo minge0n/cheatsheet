@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
 import { OnboardingPage } from "../../pages/onboarding-page";
+import { ScopesPage } from "../../pages/scopes-page";
 
 describe("Async background scope generation polling on OnboardingPage", () => {
   it("autonomously enters generating progress when AI reply triggers start_study_material_generation without clicking a generate button", async () => {
@@ -212,5 +213,62 @@ describe("Async background scope generation polling on OnboardingPage", () => {
 
     getScopeSpy.mockRestore();
     listMsgsSpy.mockRestore();
+  });
+
+  it("allows regenerating an already-ready exam scope from ScopesPage", async () => {
+    const user = userEvent.setup();
+    const listScopesSpy = vi.spyOn(api, "listExamScopes").mockResolvedValue([
+      {
+        id: "scope-ready-1",
+        user_id: "u1",
+        title: "물리기말2026-2",
+        description: "",
+        output_language: "ko",
+        preserve_english_terms: true,
+        onboarding_completed: true,
+        generation_status: "ready",
+        onboarding_session_id: "onb-1",
+        total_units: 6,
+        completed_units: 6,
+        generation_error: null,
+      },
+    ]);
+    const generateSpy = vi.spyOn(api, "generateScopeMaterials").mockResolvedValue({
+      id: "scope-ready-1",
+      user_id: "u1",
+      title: "물리기말2026-2",
+      description: "",
+      output_language: "ko",
+      preserve_english_terms: true,
+      onboarding_completed: true,
+      generation_status: "generating",
+      onboarding_session_id: "onb-1",
+      total_units: 6,
+      completed_units: 0,
+      generation_error: null,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/scopes"]}>
+        <Routes>
+          <Route path="/scopes" element={<ScopesPage locale="ko" />} />
+          <Route path="/scopes/:scopeId/onboarding" element={<div>REGENERATING_VIEW</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("물리기말2026-2")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /다시 생성/ }));
+    expect(generateSpy).toHaveBeenCalledWith("scope-ready-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("REGENERATING_VIEW")).toBeInTheDocument();
+    });
+
+    listScopesSpy.mockRestore();
+    generateSpy.mockRestore();
   });
 });

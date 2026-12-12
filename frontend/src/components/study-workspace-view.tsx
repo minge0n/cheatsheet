@@ -8,6 +8,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Quote,
+  RefreshCw,
   Send,
   X,
 } from "lucide-react";
@@ -77,6 +78,7 @@ export type StudyWorkspaceViewProps = {
   }) => Promise<void>;
   onOpenSynthesizeModal: (problem: ProblemWithAttempts) => void;
   onOpenExamScratchpad: () => void;
+  onRegenerateScope?: () => void;
 };
 
 type ProblemFilter = "all" | "recommended";
@@ -125,6 +127,7 @@ export function StudyWorkspaceView({
   onSubmitProblemAttempt,
   onOpenSynthesizeModal,
   onOpenExamScratchpad,
+  onRegenerateScope,
 }: StudyWorkspaceViewProps): ReactElement {
   const sortedUnits = useMemo(
     () => [...units].sort((a, b) => a.unit_index - b.unit_index),
@@ -369,6 +372,17 @@ export function StudyWorkspaceView({
               <NotebookPen aria-hidden="true" />
               <span className="hidden sm:inline">{t(locale, "examMemory")}</span>
             </Button>
+            {onRegenerateScope !== undefined ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onRegenerateScope}
+                aria-label={t(locale, "regenerateScope")}
+              >
+                <RefreshCw aria-hidden="true" />
+                <span className="hidden lg:inline">{t(locale, "regenerateScope")}</span>
+              </Button>
+            ) : null}
           </div>
 
           {activeUnit !== null ? (

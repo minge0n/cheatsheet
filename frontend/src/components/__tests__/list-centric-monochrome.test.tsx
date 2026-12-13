@@ -15,6 +15,7 @@ import { TextbooksPage } from "../../pages/textbooks-page";
 import { alertVariants } from "../ui/alert";
 import { badgeVariants } from "../ui/badge";
 import { buttonVariants } from "../ui/button";
+import { Dialog } from "../ui/dialog";
 
 const indexCss = readFileSync(resolve(__dirname, "../../index.css"), "utf8");
 
@@ -385,6 +386,61 @@ describe("Textbooks list with upload modal", () => {
     expect(rule).toContain("width: auto");
     expect(rule).toContain("background-color: #ffffff");
     expect(rule).toMatch(/outline: 1px solid/);
+  });
+});
+
+function keyframesBlock(name: string): string {
+  const start = indexCss.indexOf(`@keyframes ${name} {`);
+  expect(start).toBeGreaterThanOrEqual(0);
+
+  return indexCss.slice(start, indexCss.indexOf("\n}\n", start));
+}
+
+describe("Stable modal positioning", () => {
+  it("centers the dialog without stacking the translate property on animated translate transforms", async () => {
+    render(
+      <Dialog open onOpenChange={() => undefined} title="중앙 모달" closeLabel="닫기">
+        본문
+      </Dialog>
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.className).not.toMatch(/-translate-[xy]-1\/2/);
+    expect(dialog.className).toContain("inset-0");
+    expect(dialog.className).toContain("m-auto");
+    expect(dialog.className).toContain("h-fit");
+    expect(dialog.className).toContain("animate-[dialog-in");
+  });
+
+  it("keeps right-side sheets pinned to the right edge with the sheet-in animation", async () => {
+    render(
+      <Dialog open onOpenChange={() => undefined} title="시트" closeLabel="닫기" side="right">
+        본문
+      </Dialog>
+    );
+
+    const sheet = await screen.findByRole("dialog");
+    expect(sheet.className).toContain("inset-y-0");
+    expect(sheet.className).toContain("right-0");
+    expect(sheet.className).toContain("animate-[sheet-in");
+    expect(sheet.className).not.toContain("m-auto");
+  });
+
+  it("animates dialog-in and pop-in with opacity and scale only, never translate offsets", () => {
+    for (const name of ["dialog-in", "pop-in"]) {
+      const block = keyframesBlock(name);
+      expect({ name, translates: /translate/.test(block) }).toEqual({ name, translates: false });
+      expect(block).toContain("scale(");
+      expect(block).toContain("opacity");
+    }
+  });
+
+  it("centers the floating quote button with the translate property instead of an inline transform the pop-in animation would override", () => {
+    const source = readFileSync(resolve(__dirname, "../study-workspace-view.tsx"), "utf8");
+    const start = source.indexOf("animate-[pop-in");
+    const element = source.slice(source.lastIndexOf("<div", start), source.indexOf(">", start));
+    expect(element).toContain("-translate-x-1/2");
+    expect(element).not.toMatch(/transform:/);
   });
 });
 

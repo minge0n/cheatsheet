@@ -755,8 +755,8 @@ export function StudyWorkspaceView({
 
         {floating !== null ? (
           <div
-            className="fixed z-40 animate-[pop-in_140ms_ease-out]"
-            style={{ top: floating.top, left: floating.left, transform: "translateX(-50%)" }}
+            className="fixed z-40 -translate-x-1/2 animate-[pop-in_140ms_ease-out]"
+            style={{ top: floating.top, left: floating.left }}
           >
             <Button
               size="sm"

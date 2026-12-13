@@ -330,6 +330,62 @@ describe("Textbooks list with upload modal", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("calculus.pdf")).toBeInTheDocument();
   });
+
+  it("links PDF textbooks and their active section to the raw PDF in a new tab", async () => {
+    const user = userEvent.setup();
+    const textbook = makeTextbook({});
+    vi.spyOn(api, "listTextbooks").mockResolvedValue([textbook]);
+    vi.spyOn(api, "getTextbookDetail").mockResolvedValue({
+      textbook,
+      sections: [
+        {
+          id: "sec-1",
+          textbook_id: "tb-1",
+          parent_section_id: null,
+          section_index: 0,
+          depth: 1,
+          section_kind: "content",
+          chapter_label: "1장",
+          title: "운동학",
+          start_page: 12,
+          end_page: 30,
+          content_markdown: "단원 본문",
+        },
+      ],
+      extracted_markdown: null,
+    });
+
+    render(<TextbooksPage locale="ko" />);
+
+    const list = await screen.findByTestId("textbook-list");
+    const rowLink = within(list).getByRole("link", { name: /원본 PDF/ });
+    expect(rowLink).toHaveAttribute("href", "/api/textbooks/tb-1/raw-pdf");
+    expect(rowLink).toHaveAttribute("target", "_blank");
+    expect(rowLink).toHaveAttribute("rel", "noreferrer");
+
+    await user.click(within(list).getByRole("button", { name: /단원 미리보기/ }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("단원 본문");
+
+    const headerLink = within(dialog).getByRole("link", { name: /^원본 PDF/ });
+    expect(headerLink).toHaveAttribute("href", "/api/textbooks/tb-1/raw-pdf");
+    expect(headerLink).toHaveAttribute("target", "_blank");
+
+    const sectionLink = within(dialog).getByRole("link", { name: /단원 원본 PDF/ });
+    expect(sectionLink).toHaveAttribute("href", "/api/textbooks/tb-1/sections/sec-1/raw-pdf");
+    expect(sectionLink).toHaveAttribute("target", "_blank");
+    expect(sectionLink).toHaveAttribute("rel", "noreferrer");
+    expect(sectionLink.parentElement).toHaveTextContent("쪽 12–30");
+  });
+
+  it("frames cropped textbook figures with a neutral outline and a white backing", () => {
+    const start = indexCss.indexOf(".markdown-body img {");
+    const rule = indexCss.slice(start, indexCss.indexOf("}", start));
+    expect(rule).toContain("max-height: 460px");
+    expect(rule).toContain("width: auto");
+    expect(rule).toContain("background-color: #ffffff");
+    expect(rule).toMatch(/outline: 1px solid/);
+  });
 });
 
 describe("Exam scopes list with creation modal", () => {

@@ -25,11 +25,13 @@ use crate::study::{
     list_study_units, send_study_chat_message, switch_study_unit_revision,
 };
 use crate::textbooks::{
-    delete_textbook, list_textbook_sections, list_textbooks, orchestrate_textbook_extraction,
-    reconsolidate_textbook_from_checkpoints, register_uploaded_textbook_from_temp_file,
+    delete_textbook, list_textbook_figures, list_textbook_sections, list_textbooks,
+    orchestrate_textbook_extraction, reconsolidate_textbook_from_checkpoints,
+    register_uploaded_textbook_from_temp_file, slice_raw_pdf_range,
 };
+use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -565,6 +567,7 @@ async fn get_textbook_detail_handler(
         .find(|b| b.id == textbook_id)
         .ok_or_else(|| ApiError::bad_request("textbook not found"))?;
     let sections = list_textbook_sections(&state.pool, textbook_id).await?;
+    let figures = list_textbook_figures(&state.pool, textbook_id).await?;
     let extracted_markdown = if let Some(path) = &book.extracted_markdown_path {
         tokio::fs::read_to_string(path).await.ok()
     } else {
@@ -574,8 +577,117 @@ async fn get_textbook_detail_handler(
     Ok(Json(json!({
         "textbook": book,
         "sections": sections,
+        "figures": figures,
         "extracted_markdown": extracted_markdown,
     })))
+}
+
+async fn get_textbook_raw_pdf_handler(
+    State(state): State<AppState>,
+    AxumPath(textbook_id): AxumPath<Uuid>,
+) -> Result<Response, ApiError> {
+    let row = sqlx::query(
+        "SELECT file_path, source_format FROM textbooks WHERE id = $1 AND user_id = $2",
+    )
+    .bind(textbook_id)
+    .bind(state.default_user.id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| ApiError::bad_request("textbook not found"))?;
+
+    let source_format: String = row.try_get("source_format").map_err(anyhow::Error::from)?;
+    if source_format != "pdf" {
+        return Err(ApiError::bad_request("textbook is not a PDF"));
+    }
+    let file_path: String = row.try_get("file_path").map_err(anyhow::Error::from)?;
+    let bytes = tokio::fs::read(&file_path)
+        .await
+        .map_err(|e| ApiError::bad_request(format!("raw PDF unavailable: {e}")))?;
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/pdf")
+        .header(header::CONTENT_DISPOSITION, "inline")
+        .body(Body::from(bytes))
+        .map_err(|e| ApiError::from(anyhow::Error::from(e)))
+}
+
+async fn get_textbook_section_raw_pdf_handler(
+    State(state): State<AppState>,
+    AxumPath((textbook_id, section_id)): AxumPath<(Uuid, Uuid)>,
+) -> Result<Response, ApiError> {
+    let row = sqlx::query(
+        r#"
+        SELECT t.file_path, t.source_format, s.start_page, s.end_page, s.raw_slice_pdf_path
+        FROM textbook_sections s
+        JOIN textbooks t ON t.id = s.textbook_id
+        WHERE t.id = $1 AND s.id = $2 AND t.user_id = $3
+        "#,
+    )
+    .bind(textbook_id)
+    .bind(section_id)
+    .bind(state.default_user.id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| ApiError::bad_request("textbook section not found"))?;
+
+    let source_format: String = row.try_get("source_format").map_err(anyhow::Error::from)?;
+    if source_format != "pdf" {
+        return Err(ApiError::bad_request("textbook is not a PDF"));
+    }
+
+    let existing_slice: Option<String> = row
+        .try_get("raw_slice_pdf_path")
+        .map_err(anyhow::Error::from)?;
+    if let Some(slice_path) = existing_slice {
+        if let Ok(bytes) = tokio::fs::read(&slice_path).await {
+            return Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "application/pdf")
+                .header(header::CONTENT_DISPOSITION, "inline")
+                .body(Body::from(bytes))
+                .map_err(|e| ApiError::from(anyhow::Error::from(e)));
+        }
+    }
+
+    let full_pdf_path: String = row.try_get("file_path").map_err(anyhow::Error::from)?;
+    let start_page: Option<i32> = row.try_get("start_page").map_err(anyhow::Error::from)?;
+    let end_page: Option<i32> = row.try_get("end_page").map_err(anyhow::Error::from)?;
+
+    let target_bytes = if let (Some(sp), Some(ep)) = (start_page, end_page) {
+        let slices_dir = state
+            .storage_dir
+            .join("textbooks")
+            .join(textbook_id.to_string())
+            .join("slices");
+        tokio::fs::create_dir_all(&slices_dir)
+            .await
+            .map_err(anyhow::Error::from)?;
+        let out_slice = slices_dir.join(format!("section_{section_id}_p{sp}_{ep}.pdf"));
+        if !out_slice.exists() {
+            slice_raw_pdf_range(std::path::Path::new(&full_pdf_path), &out_slice, sp, ep).await?;
+        }
+        let path_str = out_slice.to_string_lossy().to_string();
+        let _ = sqlx::query("UPDATE textbook_sections SET raw_slice_pdf_path = $2 WHERE id = $1")
+            .bind(section_id)
+            .bind(&path_str)
+            .execute(&state.pool)
+            .await;
+        tokio::fs::read(&out_slice)
+            .await
+            .map_err(anyhow::Error::from)?
+    } else {
+        tokio::fs::read(&full_pdf_path)
+            .await
+            .map_err(anyhow::Error::from)?
+    };
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/pdf")
+        .header(header::CONTENT_DISPOSITION, "inline")
+        .body(Body::from(target_bytes))
+        .map_err(|e| ApiError::from(anyhow::Error::from(e)))
 }
 
 async fn get_textbook_progress_sse(
@@ -1025,6 +1137,7 @@ async fn post_attach_bank_problem_handler(
 
 pub fn build_router(state: AppState) -> Router {
     let attempts_dir = state.storage_dir.join("attempts");
+    let textbooks_dir = state.storage_dir.join("textbooks");
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
@@ -1061,6 +1174,14 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/textbooks/{id}",
             get(get_textbook_detail_handler).delete(delete_textbook_handler),
+        )
+        .route(
+            "/api/textbooks/{id}/raw-pdf",
+            get(get_textbook_raw_pdf_handler),
+        )
+        .route(
+            "/api/textbooks/{id}/sections/{section_id}/raw-pdf",
+            get(get_textbook_section_raw_pdf_handler),
         )
         .route(
             "/api/textbooks/{id}/extract",
@@ -1118,6 +1239,7 @@ pub fn build_router(state: AppState) -> Router {
             post(post_problem_attempt_handler),
         )
         .nest_service("/api/storage/attempts", ServeDir::new(attempts_dir))
+        .nest_service("/api/storage/textbooks", ServeDir::new(textbooks_dir))
         .layer(DefaultBodyLimit::disable())
         .layer(cors)
         .layer(TraceLayer::new_for_http())

@@ -1,6 +1,7 @@
 import {
   BookOpen,
   CircleAlert,
+  ExternalLink,
   FileText,
   ListTree,
   Loader2,
@@ -23,10 +24,14 @@ import {
 } from "react";
 import { MathMarkdown } from "../components/math-markdown";
 import { ErrorNotice, PageShell } from "../components/page-shell";
-import { formatSectionLabel, SectionDepthTree } from "../components/section-depth-tree";
+import {
+  formatPageRange,
+  formatSectionLabel,
+  SectionDepthTree,
+} from "../components/section-depth-tree";
 import { TooltipIconButton } from "../components/tooltip-icon-button";
 import { Badge, type BadgeProps } from "../components/ui/badge";
-import { Button } from "../components/ui/button";
+import { Button, buttonVariants } from "../components/ui/button";
 import { Dialog } from "../components/ui/dialog";
 import {
   DropdownMenu,
@@ -43,7 +48,7 @@ import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { type TranslationKey, t } from "../lib/i18n";
 import { createSectionHierarchy } from "../lib/section-tree";
-import type { TextbookDetail, TextbookRecord, UiLocale } from "../lib/types";
+import type { TextbookDetail, TextbookRecord, TextbookSectionRecord, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
 
 type ProgressUpdate = Pick<
@@ -86,6 +91,32 @@ function parseProgress(raw: unknown): ProgressUpdate | null {
     completed_chunks: typeof completed === "number" ? completed : 0,
     error_message: typeof err === "string" ? err : null,
   };
+}
+
+function isPdf(textbook: TextbookRecord): boolean {
+  return textbook.source_format === "pdf";
+}
+
+function RawPdfLink({
+  href,
+  label,
+  className,
+}: {
+  href: string;
+  label: string;
+  className?: string;
+}): ReactElement {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={cn(buttonVariants({ variant: "outline", size: "sm" }), className)}
+    >
+      <ExternalLink aria-hidden="true" />
+      {label}
+    </a>
+  );
 }
 
 function isActive(textbook: TextbookRecord): boolean {
@@ -494,7 +525,22 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
           onOpenChange={setDetailOpen}
           side="right"
           title={detail === null ? t(locale, "loading") : detail.textbook.title}
-          description={detail === null ? undefined : detail.textbook.source_filename}
+          description={
+            detail === null ? undefined : (
+              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                <span className="min-w-0 truncate font-mono text-xs">
+                  {detail.textbook.source_filename}
+                </span>
+                {isPdf(detail.textbook) ? (
+                  <RawPdfLink
+                    href={`/api/textbooks/${detail.textbook.id}/raw-pdf`}
+                    label={t(locale, "rawPdf")}
+                    className="h-7 px-2.5"
+                  />
+                ) : null}
+              </span>
+            )
+          }
           closeLabel={t(locale, "close")}
         >
           {detail === null ? (
@@ -551,7 +597,16 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
               </nav>
               <section className="min-w-0">
                 {activeSection !== undefined ? (
-                  <MathMarkdown markdown={activeSection.content_markdown} />
+                  <>
+                    {isPdf(detail.textbook) ? (
+                      <SectionPdfBar
+                        locale={locale}
+                        textbookId={detail.textbook.id}
+                        section={activeSection}
+                      />
+                    ) : null}
+                    <MathMarkdown markdown={activeSection.content_markdown} />
+                  </>
                 ) : detail.extracted_markdown !== null ? (
                   <MathMarkdown markdown={detail.extracted_markdown} />
                 ) : (
@@ -563,6 +618,31 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
         </Dialog>
       </PageShell>
     </section>
+  );
+}
+
+function SectionPdfBar({
+  locale,
+  textbookId,
+  section,
+}: {
+  locale: UiLocale;
+  textbookId: string;
+  section: TextbookSectionRecord;
+}): ReactElement {
+  const pageRange = formatPageRange(locale, section);
+
+  return (
+    <div className="mb-4 flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 py-1.5 pr-1.5 pl-3">
+      <span className="min-w-0 truncate font-mono text-xs text-muted-foreground tabular-nums">
+        {pageRange === null ? formatSectionLabel(section) : pageRange}
+      </span>
+      <RawPdfLink
+        href={`/api/textbooks/${textbookId}/sections/${section.id}/raw-pdf`}
+        label={t(locale, "sectionRawPdf")}
+        className="h-7 bg-background px-2.5"
+      />
+    </div>
   );
 }
 
@@ -654,6 +734,9 @@ function TextbookRow({
             <RefreshCw aria-hidden="true" />
             {t(locale, "retryExtraction")}
           </Button>
+        ) : null}
+        {isPdf(textbook) ? (
+          <RawPdfLink href={`/api/textbooks/${textbook.id}/raw-pdf`} label={t(locale, "rawPdf")} />
         ) : null}
         <Button variant="outline" size="sm" onClick={onOpen} disabled={!completed}>
           <BookOpen aria-hidden="true" />

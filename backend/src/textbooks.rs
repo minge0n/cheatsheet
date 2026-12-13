@@ -103,7 +103,50 @@ pub struct TextbookSectionRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TextbookFigureRecord {
+    pub id: Uuid,
+    pub textbook_id: Uuid,
+    pub section_id: Option<Uuid>,
+    pub problem_id: Option<Uuid>,
+    pub page_number: i32,
+    pub figure_key: String,
+    pub figure_label: String,
+    pub caption_markdown: String,
+    pub bbox_1000: [i32; 4],
+    pub image_path: String,
+    pub url_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ExtractedFigureItem {
+    figure_key: String,
+    page_number: i32,
+    #[serde(default)]
+    figure_label: String,
+    #[serde(default)]
+    caption_markdown: String,
+    #[serde(default)]
+    bbox_1000: Vec<i32>,
+}
+
+#[derive(Debug, Clone)]
+struct CroppedFigureDraft {
+    id: Uuid,
+    global_key: String,
+    figure_key: String,
+    page_number: i32,
+    figure_label: String,
+    caption_markdown: String,
+    bbox_1000: [i32; 4],
+    image_path: String,
+    url_path: String,
+    markdown_embed: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct ExtractedChunkPayload {
+    #[serde(default)]
+    figures: Vec<ExtractedFigureItem>,
     #[serde(default)]
     sections: Vec<ExtractedSectionItem>,
     #[serde(default)]
@@ -424,6 +467,25 @@ fn extraction_json_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
+            "figures": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "figure_key": { "type": "string" },
+                        "page_number": { "type": "integer" },
+                        "figure_label": { "type": "string" },
+                        "caption_markdown": { "type": "string" },
+                        "bbox_1000": {
+                            "type": "array",
+                            "items": { "type": "integer" },
+                            "minItems": 4,
+                            "maxItems": 4
+                        }
+                    },
+                    "required": ["figure_key", "page_number", "figure_label", "caption_markdown", "bbox_1000"]
+                }
+            },
             "sections": {
                 "type": "array",
                 "items": {
@@ -1039,11 +1101,278 @@ fn consolidate_chunks(
     drafts
 }
 
+fn format_page_image_index_map(start_page: Option<i32>, image_count: usize) -> String {
+    let Some(sp) = start_page else {
+        return String::new();
+    };
+    if image_count == 0 {
+        return String::new();
+    }
+    let mut lines = Vec::with_capacity(image_count);
+    for idx in 0..image_count {
+        lines.push(format!(
+            "- Image #{} corresponds to PDF Page {}",
+            idx + 1,
+            sp + idx as i32
+        ));
+    }
+    format!("Attached Page Images:\n{}\n", lines.join("\n"))
+}
+
+fn sanitize_figure_slug(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.trim().chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            out.push(ch);
+        } else if ch == '-' || ch == '.' || ch == ' ' {
+            out.push('_');
+        }
+    }
+    if out.is_empty() {
+        "fig".to_string()
+    } else {
+        out
+    }
+}
+
+fn format_figure_markdown_embed(label: &str, caption: &str, url_path: &str) -> String {
+    let clean_label = label.trim();
+    let clean_caption = caption.trim();
+    let alt = if clean_label.is_empty() {
+        "Figure"
+    } else {
+        clean_label
+    };
+    if !clean_label.is_empty() && !clean_caption.is_empty() {
+        format!("![{alt}]({url_path})\n\n> **{clean_label}** {clean_caption}")
+    } else if !clean_caption.is_empty() {
+        format!("![{alt}]({url_path})\n\n> {clean_caption}")
+    } else if !clean_label.is_empty() {
+        format!("![{alt}]({url_path})\n\n> **{clean_label}**")
+    } else {
+        format!("![{alt}]({url_path})")
+    }
+}
+
+async fn pdf_page_size_points(pdf_path: &Path, page: i32) -> (f64, f64) {
+    let output = Command::new("pdfinfo")
+        .args([
+            "-f",
+            &page.to_string(),
+            "-l",
+            &page.to_string(),
+            &pdf_path.to_string_lossy(),
+        ])
+        .output()
+        .await;
+
+    let Ok(out) = output else {
+        return (612.0, 792.0);
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut width_pts = 612.0f64;
+    let mut height_pts = 792.0f64;
+    let mut rot_deg = 0i32;
+
+    for line in text.lines() {
+        if let Some(idx) = line.find("size:") {
+            let after = line[idx + 5..].trim();
+            let parts: Vec<&str> = after.split_whitespace().collect();
+            if parts.len() >= 3 && parts[1] == "x" {
+                if let (Ok(w), Ok(h)) = (parts[0].parse::<f64>(), parts[2].parse::<f64>()) {
+                    if w > 10.0 && h > 10.0 {
+                        width_pts = w;
+                        height_pts = h;
+                    }
+                }
+            }
+        } else if let Some(idx) = line.find("rot:") {
+            if let Ok(r) = line[idx + 4..].trim().parse::<i32>() {
+                rot_deg = r.rem_euclid(360);
+            }
+        }
+    }
+
+    if rot_deg == 90 || rot_deg == 270 {
+        (height_pts, width_pts)
+    } else {
+        (width_pts, height_pts)
+    }
+}
+
+async fn crop_and_prepare_figures_from_chunks(
+    book: &TextbookRecord,
+    book_dir: &Path,
+    ordered_chunks: &mut [(usize, Option<i32>, Option<i32>, ExtractedChunkPayload)],
+) -> anyhow::Result<Vec<CroppedFigureDraft>> {
+    if book.source_format != "pdf" {
+        return Ok(Vec::new());
+    }
+    let pdf_path = Path::new(&book.file_path);
+    if !pdf_path.exists() {
+        return Ok(Vec::new());
+    }
+
+    let figures_dir = book_dir.join("figures");
+    let mut cropped = Vec::new();
+    let crop_dpi = 180.0f64;
+
+    for (chunk_idx, default_sp, default_ep, payload) in ordered_chunks.iter_mut() {
+        if payload.figures.is_empty() {
+            continue;
+        }
+        tokio::fs::create_dir_all(&figures_dir).await?;
+
+        for (fig_ord, fig) in payload.figures.iter().enumerate() {
+            if fig.bbox_1000.len() < 4 {
+                continue;
+            }
+            let min_p = default_sp.unwrap_or(1).max(1);
+            let max_p = default_ep.unwrap_or(i32::MAX).max(min_p);
+            let page = fig.page_number.clamp(min_p, max_p);
+
+            let raw_x0 = fig.bbox_1000[0].min(fig.bbox_1000[2]);
+            let raw_y0 = fig.bbox_1000[1].min(fig.bbox_1000[3]);
+            let raw_x1 = fig.bbox_1000[0].max(fig.bbox_1000[2]);
+            let raw_y1 = fig.bbox_1000[1].max(fig.bbox_1000[3]);
+            if raw_x1 - raw_x0 < 15 || raw_y1 - raw_y0 < 15 {
+                continue;
+            }
+
+            let x0 = (raw_x0 - 10).clamp(0, 985);
+            let y0 = (raw_y0 - 10).clamp(0, 985);
+            let x1 = (raw_x1 + 10).clamp(x0 + 15, 1000);
+            let y1 = (raw_y1 + 10).clamp(y0 + 15, 1000);
+
+            let (pts_w, pts_h) = pdf_page_size_points(pdf_path, page).await;
+            let full_px_w = (pts_w * crop_dpi / 72.0).round().max(64.0);
+            let full_px_h = (pts_h * crop_dpi / 72.0).round().max(64.0);
+
+            let px_x = ((x0 as f64 / 1000.0) * full_px_w).floor().max(0.0) as i32;
+            let px_y = ((y0 as f64 / 1000.0) * full_px_h).floor().max(0.0) as i32;
+            let px_w = (((x1 - x0) as f64 / 1000.0) * full_px_w).ceil().max(24.0) as i32;
+            let px_h = (((y1 - y0) as f64 / 1000.0) * full_px_h).ceil().max(24.0) as i32;
+
+            let safe_slug = sanitize_figure_slug(&fig.figure_key);
+            let stem = format!("c{chunk_idx:03}_f{fig_ord:02}_p{page}_{safe_slug}");
+            let global_key = format!("c{chunk_idx}_{safe_slug}_{fig_ord}");
+            let out_prefix = figures_dir.join(&stem);
+            let png_path = figures_dir.join(format!("{stem}.png"));
+
+            if !png_path.exists() {
+                let status = Command::new("pdftoppm")
+                    .args([
+                        "-png",
+                        "-r",
+                        "180",
+                        "-singlefile",
+                        "-f",
+                        &page.to_string(),
+                        "-l",
+                        &page.to_string(),
+                        "-x",
+                        &px_x.to_string(),
+                        "-y",
+                        &px_y.to_string(),
+                        "-W",
+                        &px_w.to_string(),
+                        "-H",
+                        &px_h.to_string(),
+                        &pdf_path.to_string_lossy(),
+                        &out_prefix.to_string_lossy(),
+                    ])
+                    .output()
+                    .await;
+                if status.is_err() || !png_path.exists() {
+                    continue;
+                }
+            }
+
+            let raw_token = format!("{{{{figure:{}}}}}", fig.figure_key.trim());
+            let global_token = format!("{{{{figure:{global_key}}}}}");
+            for sec in &mut payload.sections {
+                if sec.content_markdown.contains(&raw_token) {
+                    sec.content_markdown = sec.content_markdown.replace(&raw_token, &global_token);
+                }
+            }
+            for prob in &mut payload.problems {
+                if prob.prompt_markdown.contains(&raw_token) {
+                    prob.prompt_markdown = prob.prompt_markdown.replace(&raw_token, &global_token);
+                }
+            }
+
+            let url_path = format!("/api/storage/textbooks/{}/figures/{stem}.png", book.id);
+            let markdown_embed =
+                format_figure_markdown_embed(&fig.figure_label, &fig.caption_markdown, &url_path);
+
+            cropped.push(CroppedFigureDraft {
+                id: Uuid::new_v4(),
+                global_key,
+                figure_key: fig.figure_key.trim().to_string(),
+                page_number: page,
+                figure_label: fig.figure_label.trim().to_string(),
+                caption_markdown: fig.caption_markdown.trim().to_string(),
+                bbox_1000: [x0, y0, x1, y1],
+                image_path: png_path.to_string_lossy().to_string(),
+                url_path,
+                markdown_embed,
+            });
+        }
+    }
+
+    Ok(cropped)
+}
+
+pub async fn list_textbook_figures(
+    pool: &PgPool,
+    textbook_id: Uuid,
+) -> anyhow::Result<Vec<TextbookFigureRecord>> {
+    let rows = sqlx::query(
+        r#"
+        SELECT id, textbook_id, section_id, problem_id, page_number,
+               figure_key, figure_label, caption_markdown, bbox_json, image_path, url_path
+        FROM textbook_figures
+        WHERE textbook_id = $1
+        ORDER BY page_number ASC, created_at ASC
+        "#,
+    )
+    .bind(textbook_id)
+    .fetch_all(pool)
+    .await?;
+
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let bbox_val: Value = row.try_get("bbox_json")?;
+        let vec_box: Vec<i32> = serde_json::from_value(bbox_val).unwrap_or_default();
+        let bbox_1000 = if vec_box.len() >= 4 {
+            [vec_box[0], vec_box[1], vec_box[2], vec_box[3]]
+        } else {
+            [0, 0, 1000, 1000]
+        };
+        out.push(TextbookFigureRecord {
+            id: row.try_get("id")?,
+            textbook_id: row.try_get("textbook_id")?,
+            section_id: row.try_get("section_id")?,
+            problem_id: row.try_get("problem_id")?,
+            page_number: row.try_get("page_number")?,
+            figure_key: row.try_get("figure_key")?,
+            figure_label: row.try_get("figure_label")?,
+            caption_markdown: row.try_get("caption_markdown")?,
+            bbox_1000,
+            image_path: row.try_get("image_path")?,
+            url_path: row.try_get("url_path")?,
+        });
+    }
+
+    Ok(out)
+}
+
 async fn persist_consolidated_sections_and_problems(
     pool: &PgPool,
     book: &TextbookRecord,
     book_dir: &Path,
-    drafts: Vec<ConsolidatedSectionDraft>,
+    mut drafts: Vec<ConsolidatedSectionDraft>,
+    cropped_figures: Vec<CroppedFigureDraft>,
 ) -> anyhow::Result<TextbookRecord> {
     let mut label_to_id: HashMap<String, Uuid> = HashMap::new();
     for d in &drafts {
@@ -1052,7 +1381,52 @@ async fn persist_consolidated_sections_and_problems(
         }
     }
 
+    let mut figure_owners: HashMap<Uuid, (Option<Uuid>, Option<Uuid>)> = HashMap::new();
+    let mut placed_figure_ids = std::collections::HashSet::new();
+
+    for d in &mut drafts {
+        for fig in &cropped_figures {
+            let token = format!("{{{{figure:{}}}}}", fig.global_key);
+            if d.content_markdown.contains(&token) {
+                d.content_markdown = d.content_markdown.replace(&token, &fig.markdown_embed);
+                placed_figure_ids.insert(fig.id);
+                figure_owners.insert(fig.id, (Some(d.id), None));
+            }
+        }
+    }
+
+    for fig in &cropped_figures {
+        if placed_figure_ids.contains(&fig.id) {
+            continue;
+        }
+        let token = format!("{{{{figure:{}}}}}", fig.global_key);
+        let used_in_problem = drafts.iter().any(|d| {
+            d.problems
+                .iter()
+                .any(|p| p.prompt_markdown.contains(&token))
+        });
+        if used_in_problem {
+            continue;
+        }
+        if let Some(target_sec) = drafts.iter_mut().rev().find(|d| {
+            d.section_kind == "content"
+                && d.start_page.is_some_and(|sp| sp <= fig.page_number)
+                && d.end_page.is_some_and(|ep| ep >= fig.page_number)
+        }) {
+            if !target_sec.content_markdown.is_empty() {
+                target_sec.content_markdown.push_str("\n\n");
+            }
+            target_sec.content_markdown.push_str(&fig.markdown_embed);
+            placed_figure_ids.insert(fig.id);
+            figure_owners.insert(fig.id, (Some(target_sec.id), None));
+        }
+    }
+
     let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM textbook_figures WHERE textbook_id = $1")
+        .bind(book.id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM textbook_sections WHERE textbook_id = $1")
         .bind(book.id)
         .execute(&mut *tx)
@@ -1107,6 +1481,16 @@ async fn persist_consolidated_sections_and_problems(
         ));
 
         for prob in &d.problems {
+            let prob_id = Uuid::new_v4();
+            let mut prompt_md = prob.prompt_markdown.clone();
+            for fig in &cropped_figures {
+                let token = format!("{{{{figure:{}}}}}", fig.global_key);
+                if prompt_md.contains(&token) {
+                    prompt_md = prompt_md.replace(&token, &fig.markdown_embed);
+                    figure_owners.insert(fig.id, (Some(d.id), Some(prob_id)));
+                }
+            }
+
             sqlx::query(
                 r#"
                 INSERT INTO problems (
@@ -1118,14 +1502,14 @@ async fn persist_consolidated_sections_and_problems(
                 VALUES ($1, $2, 'textbook_extracted', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, TRUE)
                 "#,
             )
-            .bind(Uuid::new_v4())
+            .bind(prob_id)
             .bind(book.user_id)
             .bind(book.id)
             .bind(d.id)
             .bind(problem_order)
             .bind(normalize_problem_type(&prob.problem_type))
             .bind(normalize_difficulty(&prob.difficulty))
-            .bind(&prob.prompt_markdown)
+            .bind(&prompt_md)
             .bind(serde_json::to_value(&prob.choices)?)
             .bind(&prob.reference_solution_markdown)
             .bind(&prob.grading_rubric_markdown)
@@ -1135,6 +1519,32 @@ async fn persist_consolidated_sections_and_problems(
 
             problem_order += 1;
         }
+    }
+
+    for fig in &cropped_figures {
+        let (sec_id, prob_id) = figure_owners.get(&fig.id).copied().unwrap_or((None, None));
+        sqlx::query(
+            r#"
+            INSERT INTO textbook_figures (
+                id, textbook_id, section_id, problem_id, page_number,
+                figure_key, figure_label, caption_markdown, bbox_json, image_path, url_path
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            "#,
+        )
+        .bind(fig.id)
+        .bind(book.id)
+        .bind(sec_id)
+        .bind(prob_id)
+        .bind(fig.page_number)
+        .bind(&fig.figure_key)
+        .bind(&fig.figure_label)
+        .bind(&fig.caption_markdown)
+        .bind(serde_json::to_value(fig.bbox_1000)?)
+        .bind(&fig.image_path)
+        .bind(&fig.url_path)
+        .execute(&mut *tx)
+        .await?;
     }
 
     tokio::fs::create_dir_all(book_dir).await?;
@@ -1202,9 +1612,11 @@ pub async fn reconsolidate_textbook_from_checkpoints(
         ordered.push((cidx as usize, sp, ep, parsed));
     }
 
-    let drafts = consolidate_chunks(ordered);
     let book_dir = storage_dir.join("textbooks").join(textbook_id.to_string());
-    let _ = persist_consolidated_sections_and_problems(pool, &book, &book_dir, drafts).await?;
+    let cropped = crop_and_prepare_figures_from_chunks(&book, &book_dir, &mut ordered).await?;
+    let drafts = consolidate_chunks(ordered);
+    let _ =
+        persist_consolidated_sections_and_problems(pool, &book, &book_dir, drafts, cropped).await?;
 
     list_textbook_sections(pool, textbook_id).await
 }
@@ -1320,11 +1732,14 @@ pub async fn extract_textbook_parallel(
         tasks.push(tokio::spawn(async move {
             let _permit = sem.acquire_owned().await?;
             let chunk = planned.materialize().await?;
+            let img_map =
+                format_page_image_index_map(chunk.start_page, chunk.page_images.len());
             let prompt_header = format!(
-                "Extract structured sections and unsolved practice problems from textbook chunk #{} (pages {:?}..={:?}). Keep the exact printed language of the pages verbatim.\n\n---\n{}",
+                "Extract word-for-word VERBATIM sections, figure+caption bounding boxes (`figures`), and verbatim practice problems from textbook chunk #{} (pages {:?}..={:?}).\n{}Keep the exact printed wording and language of the pages verbatim.\n\n---\n{}",
                 chunk.chunk_index + 1,
                 chunk.start_page,
                 chunk.end_page,
+                img_map,
                 chunk.raw_text
             );
             let completion = rt
@@ -1417,8 +1832,23 @@ pub async fn extract_textbook_parallel(
         .collect();
     ordered.sort_by_key(|(idx, _, _, _)| *idx);
 
-    let drafts = consolidate_chunks(ordered);
-    persist_consolidated_sections_and_problems(pool, &book, &book_dir, drafts).await
+    let cropped = crop_and_prepare_figures_from_chunks(&book, &book_dir, &mut ordered).await?;
+    let mut drafts = consolidate_chunks(ordered);
+    if book.source_format == "pdf" {
+        let slices_dir = book_dir.join("slices");
+        let _ = tokio::fs::create_dir_all(&slices_dir).await;
+        for d in &mut drafts {
+            if let (Some(sp), Some(ep)) = (d.start_page, d.end_page) {
+                let slice_pdf_path = slices_dir.join(format!("sec_{}_p{sp}_{ep}.pdf", d.id));
+                let _ =
+                    slice_raw_pdf_range(Path::new(&book.file_path), &slice_pdf_path, sp, ep).await;
+                if slice_pdf_path.exists() {
+                    d.raw_slice_pdf_path = Some(slice_pdf_path.to_string_lossy().to_string());
+                }
+            }
+        }
+    }
+    persist_consolidated_sections_and_problems(pool, &book, &book_dir, drafts, cropped).await
 }
 
 pub async fn resume_incomplete_textbooks(
@@ -1812,16 +2242,19 @@ pub async fn dispatch_pdf_slices_subagents(
         tasks.push(tokio::spawn(async move {
             let _permit = sem.acquire_owned().await?;
             let chunk = render_single_pdf_chunk(&pdf_path, &wdir, idx, sp, ep).await?;
+            let img_map =
+                format_page_image_index_map(chunk.start_page, chunk.page_images.len());
             let hint_line = format!(
                 "Orchestrator Slice Hint — Expected Label: `{}`, Title Hint: `{}`, Kind: `{:?}`, Pages: {:?}..={:?}",
                 spec.label, spec.title_hint, spec.section_kind, chunk.start_page, chunk.end_page
             );
             let prompt_header = format!(
-                "Extract structured sections and unsolved practice problems from textbook chunk #{} (pages {:?}..={:?}).\n{}\nKeep the exact printed language of the pages verbatim.\n\n---\n{}",
+                "Extract word-for-word VERBATIM sections, figure+caption bounding boxes (`figures`), and verbatim practice problems from textbook chunk #{} (pages {:?}..={:?}).\n{}\n{}Keep the exact printed wording and language of the pages verbatim.\n\n---\n{}",
                 idx + 1,
                 chunk.start_page,
                 chunk.end_page,
                 hint_line,
+                img_map,
                 chunk.raw_text
             );
 
@@ -1891,6 +2324,7 @@ pub async fn dispatch_pdf_slices_subagents(
     }
     ordered.sort_by_key(|(idx, _, _, _)| *idx);
 
+    let cropped = crop_and_prepare_figures_from_chunks(&book, &book_dir, &mut ordered).await?;
     let mut drafts = consolidate_chunks(ordered);
     for d in &mut drafts {
         if let (Some(sp), Some(ep)) = (d.start_page, d.end_page) {
@@ -1900,8 +2334,14 @@ pub async fn dispatch_pdf_slices_subagents(
         }
     }
 
-    let _ = persist_consolidated_sections_and_problems(pool, &book, &book_dir, drafts).await?;
+    let _ =
+        persist_consolidated_sections_and_problems(pool, &book, &book_dir, drafts, cropped).await?;
     let sections = list_textbook_sections(pool, textbook_id).await?;
+    let figure_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM textbook_figures WHERE textbook_id = $1")
+            .bind(textbook_id)
+            .fetch_one(pool)
+            .await?;
     let problem_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM problems WHERE textbook_id = $1 AND origin = 'textbook_extracted'",
     )
@@ -1930,6 +2370,7 @@ pub async fn dispatch_pdf_slices_subagents(
     Ok(json!({
         "textbook_id": textbook_id,
         "extracted_problem_count": problem_count,
+        "cropped_figure_count": figure_count,
         "sections": summary_sections,
     }))
 }

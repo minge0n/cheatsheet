@@ -79,10 +79,10 @@ pub fn load_skill(skills_dir: &Path, skill_name: &str) -> anyhow::Result<LoadedS
 pub fn compose_extractor_system_prompt(skills: &[LoadedSkill]) -> String {
     let mut sections = Vec::new();
     sections.push(
-        "You are a precise academic textbook extraction agent. Transcribe headings, exposition, worked examples, and exercises with lossless LaTeX math.".to_string(),
+        "You are a lossless, word-for-word VERBATIM academic textbook extraction agent. Preserve 100% of the printed textbook body, worked examples, problem statements, and figure captions without summarizing, paraphrasing, or translating, while converting math into clean LaTeX and locating every figure + caption bounding box for cropping.".to_string(),
     );
     sections.push(
-        "## Source Textbook Verbatim Language Contract\n- Transcribe every `title`, `content_markdown`, `prompt_markdown`, `choices`, `reference_solution_markdown`, and `grading_rubric_markdown` in the **exact printed language of the source textbook pages**.\n- If a page is printed in Korean, output 100% Korean prose and titles; NEVER translate Korean pages into English or substitute text from an English edition.\n- Keep JSON schema keys, `section_kind` enum values, `chapter_label` numeric identifiers (`1`, `1.1`, `1.1.1`), and `concept_tags` slugs in canonical ASCII.".to_string(),
+        "## Source Textbook Word-for-Word VERBATIM Preservation Contract\n- Transcribe every `title`, `content_markdown`, `prompt_markdown`, `choices`, `caption_markdown`, and printed `reference_solution_markdown` **word-for-word VERBATIM in the exact printed language of the source textbook pages**.\n- NEVER summarize, condense, paraphrase, reorder, or omit paragraphs, worked examples, tables, or exercise sub-questions.\n- Extract every unsolved problem statement (`prompt_markdown` and `choices`) verbatim word-for-word including original problem numbers, tags, conditions, symbols, numerical values, and units. Do not invent synthetic prose inside `prompt_markdown`; if no answer is printed in the chunk, leave `reference_solution_markdown` and `grading_rubric_markdown` as empty strings `\"\"`.\n- If a page is printed in Korean, output 100% verbatim Korean text; NEVER translate Korean pages into English or substitute text from an English edition.\n- Keep JSON schema keys, `section_kind` enum values, `chapter_label` numeric identifiers (`1`, `1.1`, `1.1.1`), `figure_key` identifiers, and `concept_tags` slugs in canonical ASCII.".to_string(),
     );
     for skill in skills {
         sections.push(format!(

@@ -178,18 +178,23 @@ export function AppSidebar({
       data-testid="app-sidebar"
       data-mode={mode}
       className={cn(
-        "hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out md:flex",
+        "hidden h-full shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out md:flex",
         isRail ? "w-14" : "w-60"
       )}
     >
       <div
         className={cn(
           "flex h-12 shrink-0 items-center border-b border-sidebar-border",
-          isRail ? "justify-center px-2" : "gap-2 px-3"
+          isRail ? "justify-center px-0" : "gap-2 px-3"
         )}
       >
         {isRail ? (
-          <TooltipIconButton label={t(locale, "expandSidebar")} size="icon-sm" onClick={toggleMode}>
+          <TooltipIconButton
+            label={t(locale, "expandSidebar")}
+            size="icon"
+            onClick={toggleMode}
+            className="size-9 text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
+          >
             <PanelLeftOpen aria-hidden="true" className="size-4" />
           </TooltipIconButton>
         ) : (
@@ -215,7 +220,10 @@ export function AppSidebar({
         )}
       </div>
 
-      <nav aria-label={t(locale, "mainNavigation")} className="flex flex-col gap-0.5 px-2 pt-2.5">
+      <nav
+        aria-label={t(locale, "mainNavigation")}
+        className={cn("flex flex-col pt-2.5", isRail ? "items-center gap-1 px-0" : "gap-0.5 px-2")}
+      >
         {PRIMARY_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const label = t(locale, item.key);
@@ -224,10 +232,11 @@ export function AppSidebar({
               key={item.to}
               to={item.to}
               end={item.to === "/scopes"}
+              aria-label={isRail ? label : undefined}
               className={({ isActive }) =>
                 cn(
-                  "flex h-8 items-center rounded-md text-[13px] transition-colors",
-                  isRail ? "justify-center px-0" : "gap-2.5 px-2.5",
+                  "flex items-center rounded-md text-[13px] transition-colors",
+                  isRail ? "size-9 justify-center p-0" : "h-8 gap-2.5 px-2.5",
                   isActive
                     ? "bg-foreground/[0.07] font-medium text-foreground"
                     : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
@@ -235,7 +244,7 @@ export function AppSidebar({
               }
             >
               <Icon className="size-4 shrink-0" aria-hidden="true" />
-              <span className={isRail ? "sr-only" : "truncate"}>{label}</span>
+              {!isRail ? <span className="truncate">{label}</span> : null}
             </NavLink>
           );
 
@@ -329,13 +338,18 @@ export function AppSidebar({
         <div className="flex-1" />
       )}
 
-      <div className="mt-auto flex flex-col gap-0.5 border-t border-sidebar-border p-2">
+      <div
+        className={cn(
+          "mt-auto flex flex-col border-t border-sidebar-border",
+          isRail ? "items-center gap-1 px-0 py-2.5" : "gap-0.5 p-2"
+        )}
+      >
         {isRail ? (
           <TooltipIconButton
             label={t(locale, "globalMemory")}
-            size="icon-sm"
+            size="icon"
             onClick={onOpenMemory}
-            className="mx-auto text-muted-foreground hover:text-foreground"
+            className="size-9 text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
           >
             <NotebookPen aria-hidden="true" className="size-4" />
           </TooltipIconButton>
@@ -355,32 +369,31 @@ export function AppSidebar({
           const settingsLink = (
             <NavLink
               to="/settings"
+              aria-label={isRail ? settingsLabel : undefined}
               className={({ isActive }) =>
                 cn(
-                  "flex h-8 items-center rounded-md text-[13px] transition-colors",
-                  isRail ? "justify-center px-0" : "gap-2.5 px-2.5",
+                  "relative flex items-center rounded-md text-[13px] transition-colors",
+                  isRail ? "size-9 justify-center p-0" : "h-8 gap-2.5 px-2.5",
                   isActive
                     ? "bg-foreground/[0.07] font-medium text-foreground"
                     : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
                 )
               }
             >
-              <span className="relative inline-flex shrink-0">
-                <Settings className="size-4" aria-hidden="true" />
-                {claudeStatus !== null && isRail ? (
-                  <span
-                    role="img"
-                    aria-label={
-                      authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
-                    }
-                    className={cn(
-                      "absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-sidebar",
-                      authenticated ? "bg-success" : "bg-warning"
-                    )}
-                  />
-                ) : null}
-              </span>
-              <span className={isRail ? "sr-only" : "truncate"}>{settingsLabel}</span>
+              <Settings className="size-4 shrink-0" aria-hidden="true" />
+              {claudeStatus !== null && isRail ? (
+                <span
+                  role="img"
+                  aria-label={
+                    authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
+                  }
+                  className={cn(
+                    "absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-sidebar",
+                    authenticated ? "bg-success" : "bg-warning"
+                  )}
+                />
+              ) : null}
+              {!isRail ? <span className="truncate">{settingsLabel}</span> : null}
               {claudeStatus !== null && !isRail ? (
                 <span
                   role="img"
@@ -412,11 +425,11 @@ export function AppSidebar({
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="sm"
+              size={isRail ? "icon" : "sm"}
               aria-label={`${t(locale, "localeLabel")} · ${t(locale, "themeLabel")}`}
               className={cn(
-                "h-8 text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
-                isRail ? "w-full justify-center px-0" : "w-full justify-start gap-2.5 px-2.5"
+                "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
+                isRail ? "size-9 justify-center p-0" : "h-8 w-full justify-start gap-2.5 px-2.5"
               )}
             >
               <ActiveThemeIcon className="size-4 shrink-0" aria-hidden="true" />

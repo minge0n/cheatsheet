@@ -157,6 +157,10 @@ describe("ProblemCard", () => {
     expect(screen.queryByText("보통")).toBeNull();
     expect(screen.getAllByRole("img")).toHaveLength(2);
     expect(screen.getByText(/Photo 1/)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/답안이나 수식/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /답안 작성/ }));
+    expect(screen.getByPlaceholderText(/답안이나 수식/)).toBeInTheDocument();
 
     const fileInput = screen.getByTestId("solution-photo-input-prob-1");
     const file1 = new File(["img1"], "sol1.png", { type: "image/png" });
@@ -169,6 +173,7 @@ describe("ProblemCard", () => {
     await user.click(screen.getByRole("button", { name: /제출 및 AI 채점 받기/ }));
 
     expect(onSubmitAttempt).toHaveBeenCalledTimes(1);
+    expect(screen.queryByPlaceholderText(/답안이나 수식/)).toBeNull();
     const firstCall = onSubmitAttempt.mock.calls[0];
     if (firstCall === undefined) {
       throw new Error("Expected onSubmitAttempt to be called");

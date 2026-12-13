@@ -132,6 +132,16 @@ describe("Left AppSidebar and Opus UI polish", () => {
 
     const sidebar = await screen.findByTestId("app-sidebar");
     expect(sidebar).toHaveAttribute("data-mode", "rail");
+    expect(sidebar.className).toContain("overflow-hidden");
+
+    const nav = within(sidebar).getByRole("navigation", { name: "주 메뉴" });
+    expect(nav.className).toContain("items-center");
+
+    const railLinks = within(sidebar).getAllByRole("link");
+    for (const link of railLinks) {
+      expect(link.className).toContain("size-9");
+      expect(link.className).toContain("justify-center");
+    }
   });
 
   it("lets learners type and send immediately in tutor chat even when activeSessionId is null and provides editorial prev/next unit links", async () => {

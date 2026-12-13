@@ -5,6 +5,7 @@ import {
   ImagePlus,
   Loader2,
   MessageSquareQuote,
+  PenLine,
   Send,
   Shuffle,
   Star,
@@ -17,6 +18,7 @@ import {
   type FormEvent,
   type ReactElement,
   useId,
+  useRef,
   useState,
 } from "react";
 import { type TranslationKey, t } from "../lib/i18n";
@@ -71,6 +73,8 @@ export function ProblemCard({
   onAskAboutProblem,
 }: ProblemCardProps): ReactElement {
   const inputId = useId();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
   const [answerText, setAnswerText] = useState("");
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Array<File>>([]);
@@ -84,6 +88,16 @@ export function ProblemCard({
   const attempts = [...problem.attempts].reverse();
   const latestAttempt = attempts[0] ?? null;
 
+  function openComposerAndFocus(): void {
+    setComposerOpen(true);
+    window.setTimeout(() => {
+      const el = textareaRef.current;
+      if (el !== null) {
+        el.focus();
+      }
+    }, 0);
+  }
+
   function appendPhotoFiles(incoming: Array<File>): void {
     const imageFiles = incoming.filter(
       (candidate) =>
@@ -94,6 +108,7 @@ export function ProblemCard({
     if (accepted.length === 0) {
       return;
     }
+    setComposerOpen(true);
     setPhotos((prev) => {
       const seen = new Set(prev.map(fileKey));
 
@@ -168,6 +183,7 @@ export function ProblemCard({
       setAnswerText("");
       setSelectedChoice(null);
       setPhotos([]);
+      setComposerOpen(false);
       setAttemptsOpen(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -280,83 +296,156 @@ export function ProblemCard({
             onDragLeave={handlePhotoDragLeave}
             onDrop={handlePhotoDrop}
             className={cn(
-              "flex flex-col rounded-lg border transition-colors focus-within:border-ring/50",
-              photoDragActive
-                ? "border-ring bg-accent/40 ring-2 ring-ring/20"
-                : "border-border bg-background"
+              composerOpen
+                ? "flex flex-col rounded-lg border transition-colors focus-within:border-ring/50"
+                : "flex flex-wrap items-center gap-1.5 rounded-lg transition-colors",
+              composerOpen
+                ? photoDragActive
+                  ? "border-ring bg-accent/40 ring-2 ring-ring/20"
+                  : "border-border bg-background"
+                : photoDragActive
+                  ? "border border-dashed border-ring bg-accent/40 p-2"
+                  : ""
             )}
           >
-            <Textarea
-              value={answerText}
-              onChange={(event) => setAnswerText(event.target.value)}
-              onPaste={handlePaste}
-              placeholder={t(locale, "answerPlaceholder")}
-              rows={3}
-              disabled={submitting}
-              className="min-h-20 resize-y border-0 bg-transparent font-mono text-base shadow-none focus-visible:ring-0 sm:text-[13px]"
-            />
+            {composerOpen ? (
+              <>
+                <Textarea
+                  ref={textareaRef}
+                  value={answerText}
+                  onChange={(event) => setAnswerText(event.target.value)}
+                  onPaste={handlePaste}
+                  placeholder={t(locale, "answerPlaceholder")}
+                  rows={3}
+                  disabled={submitting}
+                  className="min-h-20 resize-y border-0 bg-transparent font-mono text-base shadow-none focus-visible:ring-0 sm:text-[13px]"
+                />
 
-            {photos.length > 0 ? (
-              <ul className="flex flex-wrap gap-1.5 px-3 pb-2">
-                {photos.map((file) => (
-                  <li
-                    key={fileKey(file)}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted py-0.5 pr-1 pl-2.5 text-xs"
+                {photos.length > 0 ? (
+                  <ul className="flex flex-wrap gap-1.5 px-3 pb-2">
+                    {photos.map((file) => (
+                      <li
+                        key={fileKey(file)}
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted py-0.5 pr-1 pl-2.5 text-xs"
+                      >
+                        <span className="min-w-0 max-w-48 truncate">{file.name}</span>
+                        <span className="shrink-0 text-muted-foreground tabular-nums">
+                          {formatBytes(file.size)}
+                        </span>
+                        <TooltipIconButton
+                          label={`${t(locale, "removePhoto")}: ${file.name}`}
+                          onClick={() => removePhoto(file)}
+                          className="size-7 shrink-0 rounded-full text-muted-foreground hover:bg-background sm:size-5 [&_svg]:size-3"
+                        >
+                          <X aria-hidden="true" />
+                        </TooltipIconButton>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 px-2.5 py-1.5">
+                  <label
+                    htmlFor={inputId}
+                    className={cn(
+                      "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                      submitting ? "pointer-events-none opacity-50" : ""
+                    )}
                   >
-                    <span className="min-w-0 max-w-48 truncate">{file.name}</span>
-                    <span className="shrink-0 text-muted-foreground tabular-nums">
-                      {formatBytes(file.size)}
+                    <ImagePlus className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {photoDragActive ? t(locale, "photoDropActive") : t(locale, "uploadPhotos")}
                     </span>
-                    <TooltipIconButton
-                      label={`${t(locale, "removePhoto")}: ${file.name}`}
-                      onClick={() => removePhoto(file)}
-                      className="size-7 shrink-0 rounded-full text-muted-foreground hover:bg-background sm:size-5 [&_svg]:size-3"
-                    >
-                      <X aria-hidden="true" />
-                    </TooltipIconButton>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+                  </label>
 
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 px-2.5 py-1.5">
-              <label
-                htmlFor={inputId}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                  submitting ? "pointer-events-none opacity-50" : ""
-                )}
-              >
-                <ImagePlus className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {photoDragActive ? t(locale, "photoDropActive") : t(locale, "uploadPhotos")}
-                </span>
-              </label>
+                  <label
+                    htmlFor={`${inputId}-camera`}
+                    className={cn(
+                      "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:hidden",
+                      submitting ? "pointer-events-none opacity-50" : ""
+                    )}
+                  >
+                    <Camera className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t(locale, "takePhoto")}</span>
+                  </label>
 
-              <label
-                htmlFor={`${inputId}-camera`}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:hidden",
-                  submitting ? "pointer-events-none opacity-50" : ""
-                )}
-              >
-                <Camera className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>{t(locale, "takePhoto")}</span>
-              </label>
+                  <span className="hidden text-xs text-muted-foreground/70 lg:inline">
+                    {t(locale, "photoDropHint")}
+                  </span>
 
-              <span className="hidden text-xs text-muted-foreground/70 lg:inline">
-                {t(locale, "photoDropHint")}
-              </span>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    {!submitting ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setComposerOpen(false)}
+                        className="h-8 px-2.5 text-xs text-muted-foreground"
+                      >
+                        {t(locale, "hideAnswerInput")}
+                      </Button>
+                    ) : null}
+                    <Button type="submit" size="sm" disabled={!canSubmit} className="h-8">
+                      {submitting ? (
+                        <Loader2 className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Send aria-hidden="true" />
+                      )}
+                      {submitting
+                        ? t(locale, "gradingInProgress")
+                        : t(locale, "submitForAiGrading")}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={openComposerAndFocus}
+                  className="h-8 gap-1.5 text-xs"
+                >
+                  <PenLine className="size-3.5" aria-hidden="true" />
+                  {t(locale, "writeAnswer")}
+                </Button>
 
-              <Button type="submit" size="sm" disabled={!canSubmit} className="ml-auto h-8">
-                {submitting ? (
-                  <Loader2 className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <Send aria-hidden="true" />
-                )}
-                {submitting ? t(locale, "gradingInProgress") : t(locale, "submitForAiGrading")}
-              </Button>
-            </div>
+                <label
+                  htmlFor={inputId}
+                  className={cn(
+                    "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                    submitting ? "pointer-events-none opacity-50" : ""
+                  )}
+                >
+                  <ImagePlus className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t(locale, "uploadPhotos")}</span>
+                </label>
+
+                <label
+                  htmlFor={`${inputId}-camera`}
+                  className={cn(
+                    "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:hidden",
+                    submitting ? "pointer-events-none opacity-50" : ""
+                  )}
+                >
+                  <Camera className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t(locale, "takePhoto")}</span>
+                </label>
+
+                {hasChoices && selectedChoice !== null ? (
+                  <Button type="submit" size="sm" disabled={!canSubmit} className="ml-auto h-8">
+                    {submitting ? (
+                      <Loader2 className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Send aria-hidden="true" />
+                    )}
+                    {submitting ? t(locale, "gradingInProgress") : t(locale, "submitForAiGrading")}
+                  </Button>
+                ) : null}
+              </>
+            )}
           </section>
 
           {error !== null ? (

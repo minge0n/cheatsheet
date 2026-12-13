@@ -210,6 +210,8 @@ const KO = {
   previousUnit: "이전 단원",
   nextUnit: "다음 단원",
   expandWidget: "크게 보기",
+  writeAnswer: "답안 작성",
+  hideAnswerInput: "접기",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -427,6 +429,8 @@ const EN: Record<TranslationKey, string> = {
   previousUnit: "Previous unit",
   nextUnit: "Next unit",
   expandWidget: "Expand figure",
+  writeAnswer: "Write answer",
+  hideAnswerInput: "Collapse",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

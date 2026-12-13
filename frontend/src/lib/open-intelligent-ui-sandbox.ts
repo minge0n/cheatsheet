@@ -18,22 +18,22 @@ type ThemePalette = {
 
 const LIGHT_PALETTE: ThemePalette = {
   bg: "#ffffff",
-  surface: "#f8fafc",
-  fg: "#0f172a",
-  muted: "#64748b",
-  border: "#e2e8f0",
-  accent: "#2563eb",
-  danger: "#dc2626",
+  surface: "#fafafa",
+  fg: "#0a0a0a",
+  muted: "#737373",
+  border: "#e5e5e5",
+  accent: "#171717",
+  danger: "#525252",
 };
 
 const DARK_PALETTE: ThemePalette = {
-  bg: "#09090b",
-  surface: "#18181b",
-  fg: "#f4f4f5",
-  muted: "#a1a1aa",
-  border: "#27272a",
-  accent: "#60a5fa",
-  danger: "#f87171",
+  bg: "#0a0a0a",
+  surface: "#171717",
+  fg: "#fafafa",
+  muted: "#a3a3a3",
+  border: "#262626",
+  accent: "#e5e5e5",
+  danger: "#a3a3a3",
 };
 
 const SANDBOX_3D_HELPERS_JS = `
@@ -45,12 +45,12 @@ const SANDBOX_3D_HELPERS_JS = `
     }
     return {
       bg: token('--cs-bg', '#ffffff'),
-      surface: token('--cs-surface', '#f8fafc'),
-      fg: token('--cs-fg', '#0f172a'),
-      muted: token('--cs-muted', '#64748b'),
-      border: token('--cs-border', '#e2e8f0'),
-      accent: token('--cs-accent', '#2563eb'),
-      danger: token('--cs-danger', '#dc2626')
+      surface: token('--cs-surface', '#fafafa'),
+      fg: token('--cs-fg', '#0a0a0a'),
+      muted: token('--cs-muted', '#737373'),
+      border: token('--cs-border', '#e5e5e5'),
+      accent: token('--cs-accent', '#171717'),
+      danger: token('--cs-danger', '#525252')
     };
   }
   function setupCanvas(canvas) {

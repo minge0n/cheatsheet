@@ -4,7 +4,7 @@ import {
   FileText,
   ListTree,
   Loader2,
-  MoreVertical,
+  MoreHorizontal,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -25,10 +25,8 @@ import { MathMarkdown } from "../components/math-markdown";
 import { ErrorNotice, PageShell } from "../components/page-shell";
 import { formatSectionLabel, SectionDepthTree } from "../components/section-depth-tree";
 import { TooltipIconButton } from "../components/tooltip-icon-button";
-import { Alert, AlertDescription } from "../components/ui/alert";
 import { Badge, type BadgeProps } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Dialog } from "../components/ui/dialog";
 import {
   DropdownMenu,
@@ -58,8 +56,8 @@ const STATUS: Record<
   { key: TranslationKey; variant: NonNullable<BadgeProps["variant"]> }
 > = {
   pending: { key: "statusPending", variant: "secondary" },
-  processing: { key: "statusProcessing", variant: "accent" },
-  completed: { key: "extractionCompleted", variant: "success" },
+  processing: { key: "statusProcessing", variant: "warning" },
+  completed: { key: "extractionCompleted", variant: "outline" },
   failed: { key: "statusFailed", variant: "destructive" },
 };
 
@@ -130,6 +128,8 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
   const [fileInputKey, setFileInputKey] = useState(0);
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [pageDragActive, setPageDragActive] = useState(false);
   const [detail, setDetail] = useState<TextbookDetail | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<string>(FULL_MARKDOWN_TAB);
@@ -212,10 +212,46 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
       setTitle("");
       setFile(null);
       setFileInputKey((key) => key + 1);
+      setUploadOpen(false);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setUploading(false);
+    }
+  }
+
+  function pickDroppedFile(files: FileList): File | undefined {
+    const droppedFiles = Array.from(files);
+    const matched = droppedFiles.find(isAcceptedTextbookFile);
+
+    return matched !== undefined ? matched : droppedFiles[0];
+  }
+
+  function handlePageDragOver(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    if (!uploading && !uploadOpen) {
+      setPageDragActive(true);
+    }
+  }
+
+  function handlePageDragLeave(event: DragEvent<HTMLElement>): void {
+    const next = event.relatedTarget;
+    if (next instanceof Node && event.currentTarget.contains(next)) {
+      return;
+    }
+    setPageDragActive(false);
+  }
+
+  function handlePageDrop(event: DragEvent<HTMLElement>): void {
+    event.preventDefault();
+    setPageDragActive(false);
+    if (uploading) {
+      return;
+    }
+    const chosen = pickDroppedFile(event.dataTransfer.files);
+    if (chosen !== undefined) {
+      setFile(chosen);
+      setUploadOpen(true);
     }
   }
 
@@ -256,9 +292,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
     if (uploading) {
       return;
     }
-    const droppedFiles = Array.from(event.dataTransfer.files);
-    const matched = droppedFiles.find(isAcceptedTextbookFile);
-    const chosen = matched !== undefined ? matched : droppedFiles[0];
+    const chosen = pickDroppedFile(event.dataTransfer.files);
     if (chosen !== undefined) {
       setFile(chosen);
     }
@@ -290,15 +324,81 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
   );
 
   return (
-    <PageShell title={t(locale, "navTextbooks")}>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Upload className="size-4 text-accent-foreground" aria-hidden="true" />
+    <section
+      aria-label={t(locale, "navTextbooks")}
+      data-testid="textbooks-page-dropzone"
+      onDragEnter={handlePageDragOver}
+      onDragOver={handlePageDragOver}
+      onDragLeave={handlePageDragLeave}
+      onDrop={handlePageDrop}
+      className="relative h-full"
+    >
+      {pageDragActive ? (
+        <div className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-foreground/40 bg-background/85 backdrop-blur-sm sm:inset-5">
+          <span className="inline-flex size-11 items-center justify-center rounded-full bg-foreground text-background">
+            <Upload className="size-5" aria-hidden="true" />
+          </span>
+          <p className="text-sm font-medium text-foreground">{t(locale, "textbookDropActive")}</p>
+        </div>
+      ) : null}
+      <PageShell
+        title={t(locale, "navTextbooks")}
+        actions={
+          <Button onClick={() => setUploadOpen(true)} className="w-full sm:w-auto">
+            <Upload aria-hidden="true" />
             {t(locale, "uploadTextbook")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+          </Button>
+        }
+      >
+        <ErrorNotice message={error} />
+
+        {loading ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            {t(locale, "loading")}
+          </p>
+        ) : textbooks.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-center">
+            <BookOpen className="size-6 text-muted-foreground" aria-hidden="true" />
+            <p className="text-sm text-muted-foreground">{t(locale, "noTextbooks")}</p>
+            <p className="text-xs text-muted-foreground/80">{t(locale, "textbookDropHint")}</p>
+          </div>
+        ) : (
+          <ul
+            data-testid="textbook-list"
+            className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
+          >
+            {textbooks.map((textbook) => (
+              <TextbookRow
+                key={textbook.id}
+                locale={locale}
+                textbook={textbook}
+                onOpen={() => void openDetail(textbook.id)}
+                onRetry={() => void runAndReload(() => api.retryTextbookExtraction(textbook.id))}
+                onReconsolidate={() =>
+                  void runAndReload(() => api.reconsolidateTextbook(textbook.id))
+                }
+                onReextract={() =>
+                  void runAndReload(() => api.retryTextbookExtraction(textbook.id, true))
+                }
+                onDelete={() => void handleDelete(textbook.id)}
+              />
+            ))}
+          </ul>
+        )}
+
+        <Dialog
+          open={uploadOpen}
+          onOpenChange={(open) => {
+            if (!uploading) {
+              setUploadOpen(open);
+            }
+          }}
+          title={t(locale, "uploadTextbook")}
+          description={t(locale, "uploadTextbookDescription")}
+          closeLabel={t(locale, "close")}
+          className="max-w-xl"
+        >
           <form onSubmit={(event) => void handleUpload(event)} className="flex flex-col gap-4">
             <input
               key={fileInputKey}
@@ -323,8 +423,8 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
               className={cn(
                 "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-5 py-7 text-center transition-colors",
                 dragActive
-                  ? "border-ring bg-accent/60 text-accent-foreground ring-2 ring-ring/20"
-                  : "border-border bg-muted/25 hover:border-ring/60 hover:bg-muted/50",
+                  ? "border-foreground bg-muted text-foreground"
+                  : "border-border bg-muted/30 hover:border-foreground/40 hover:bg-muted/60",
                 uploading ? "pointer-events-none opacity-60" : ""
               )}
             >
@@ -340,7 +440,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <FileText className="size-4 text-accent-foreground" aria-hidden="true" />
+                  <FileText className="size-4 text-foreground" aria-hidden="true" />
                   <span className="max-w-full min-w-0 font-medium text-sm break-all text-foreground">
                     {file.name}
                   </span>
@@ -363,7 +463,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
               )}
             </label>
 
-            <div className="grid items-end gap-3 md:grid-cols-[1fr_auto]">
+            <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${formId}-title`}>{t(locale, "textbookTitlePlaceholder")}</Label>
                 <Input
@@ -377,7 +477,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                   }
                 />
               </div>
-              <Button type="submit" disabled={file === null || uploading}>
+              <Button type="submit" disabled={file === null || uploading} className="self-end">
                 {uploading ? (
                   <Loader2 className="animate-spin" aria-hidden="true" />
                 ) : (
@@ -387,120 +487,86 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
               </Button>
             </div>
           </form>
-        </CardContent>
-      </Card>
+        </Dialog>
 
-      <ErrorNotice message={error} />
+        <Dialog
+          open={detailOpen}
+          onOpenChange={setDetailOpen}
+          side="right"
+          title={detail === null ? t(locale, "loading") : detail.textbook.title}
+          description={detail === null ? undefined : detail.textbook.source_filename}
+          closeLabel={t(locale, "close")}
+        >
+          {detail === null ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              {t(locale, "loading")}
+            </p>
+          ) : (
+            <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-[18rem_1fr] md:gap-6">
+              <nav aria-label={t(locale, "sectionsTitle")} className="flex min-w-0 flex-col gap-2">
+                <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  {t(locale, "sectionsTitle")}
+                </h3>
+                {detailHierarchy !== null && detailHierarchy.byId.size > 0 ? (
+                  <SectionDepthTree
+                    locale={locale}
+                    hierarchy={detailHierarchy}
+                    viewportClassName="max-h-72 md:max-h-[calc(100dvh-16rem)]"
+                    renderNode={(node) => {
+                      const active = node.section.id === activeSectionId;
 
-      {loading ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          {t(locale, "loading")}
-        </p>
-      ) : textbooks.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-center">
-          <BookOpen className="size-6 text-muted-foreground" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">{t(locale, "noTextbooks")}</p>
-        </div>
-      ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {textbooks.map((textbook) => (
-            <li key={textbook.id}>
-              <TextbookCard
-                locale={locale}
-                textbook={textbook}
-                onOpen={() => void openDetail(textbook.id)}
-                onRetry={() => void runAndReload(() => api.retryTextbookExtraction(textbook.id))}
-                onReconsolidate={() =>
-                  void runAndReload(() => api.reconsolidateTextbook(textbook.id))
-                }
-                onReextract={() =>
-                  void runAndReload(() => api.retryTextbookExtraction(textbook.id, true))
-                }
-                onDelete={() => void handleDelete(textbook.id)}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <Dialog
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        side="right"
-        title={detail === null ? t(locale, "loading") : detail.textbook.title}
-        description={detail === null ? undefined : detail.textbook.source_filename}
-        closeLabel={t(locale, "close")}
-      >
-        {detail === null ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            {t(locale, "loading")}
-          </p>
-        ) : (
-          <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-[18rem_1fr] md:gap-6">
-            <nav aria-label={t(locale, "sectionsTitle")} className="flex min-w-0 flex-col gap-2">
-              <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t(locale, "sectionsTitle")}
-              </h3>
-              {detailHierarchy !== null && detailHierarchy.byId.size > 0 ? (
-                <SectionDepthTree
-                  locale={locale}
-                  hierarchy={detailHierarchy}
-                  viewportClassName="max-h-72 md:max-h-[calc(100dvh-16rem)]"
-                  renderNode={(node) => {
-                    const active = node.section.id === activeSectionId;
-
-                    return (
-                      <button
-                        type="button"
-                        aria-current={active ? "true" : undefined}
-                        onClick={() => setActiveSectionId(node.section.id)}
-                        className={cn(
-                          "w-full min-w-0 cursor-pointer rounded-md px-2 py-1 text-left text-sm leading-snug break-words transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-                          node.level === 1 ? "font-medium" : "font-normal",
-                          active ? "bg-accent text-accent-foreground hover:bg-accent" : ""
-                        )}
-                      >
-                        {formatSectionLabel(node.section)}
-                      </button>
-                    );
-                  }}
-                />
-              ) : null}
-              {detail.extracted_markdown !== null ? (
-                <>
-                  <Separator />
-                  <Button
-                    variant={activeSectionId === FULL_MARKDOWN_TAB ? "accent" : "outline"}
-                    size="sm"
-                    aria-pressed={activeSectionId === FULL_MARKDOWN_TAB}
-                    onClick={() => setActiveSectionId(FULL_MARKDOWN_TAB)}
-                    className="justify-start"
-                  >
-                    <FileText aria-hidden="true" />
-                    {t(locale, "extractedMarkdownTitle")}
-                  </Button>
-                </>
-              ) : null}
-            </nav>
-            <section className="min-w-0">
-              {activeSection !== undefined ? (
-                <MathMarkdown markdown={activeSection.content_markdown} />
-              ) : detail.extracted_markdown !== null ? (
-                <MathMarkdown markdown={detail.extracted_markdown} />
-              ) : (
-                <p className="text-sm text-muted-foreground">—</p>
-              )}
-            </section>
-          </div>
-        )}
-      </Dialog>
-    </PageShell>
+                      return (
+                        <button
+                          type="button"
+                          aria-current={active ? "true" : undefined}
+                          onClick={() => setActiveSectionId(node.section.id)}
+                          className={cn(
+                            "w-full min-w-0 cursor-pointer rounded-md px-2 py-1 text-left text-sm leading-snug break-words transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                            node.level === 1 ? "font-medium" : "font-normal",
+                            active ? "bg-accent text-accent-foreground hover:bg-accent" : ""
+                          )}
+                        >
+                          {formatSectionLabel(node.section)}
+                        </button>
+                      );
+                    }}
+                  />
+                ) : null}
+                {detail.extracted_markdown !== null ? (
+                  <>
+                    <Separator />
+                    <Button
+                      variant={activeSectionId === FULL_MARKDOWN_TAB ? "accent" : "outline"}
+                      size="sm"
+                      aria-pressed={activeSectionId === FULL_MARKDOWN_TAB}
+                      onClick={() => setActiveSectionId(FULL_MARKDOWN_TAB)}
+                      className="justify-start"
+                    >
+                      <FileText aria-hidden="true" />
+                      {t(locale, "extractedMarkdownTitle")}
+                    </Button>
+                  </>
+                ) : null}
+              </nav>
+              <section className="min-w-0">
+                {activeSection !== undefined ? (
+                  <MathMarkdown markdown={activeSection.content_markdown} />
+                ) : detail.extracted_markdown !== null ? (
+                  <MathMarkdown markdown={detail.extracted_markdown} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">—</p>
+                )}
+              </section>
+            </div>
+          )}
+        </Dialog>
+      </PageShell>
+    </section>
   );
 }
 
-function TextbookCard({
+function TextbookRow({
   locale,
   textbook,
   onOpen,
@@ -518,95 +584,109 @@ function TextbookCard({
   onDelete: () => void;
 }): ReactElement {
   const status = STATUS[textbook.extraction_status];
-  const canReconsolidate = textbook.extraction_status === "completed" || textbook.total_chunks > 0;
+  const completed = textbook.extraction_status === "completed";
+  const canReconsolidate = completed || textbook.total_chunks > 0;
   const percent =
     textbook.total_chunks > 0
       ? Math.round((textbook.completed_chunks / textbook.total_chunks) * 100)
       : 0;
 
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader>
-        <div className="flex items-start justify-between gap-2">
-          <CardTitle className="line-clamp-2 min-w-0 break-words">{textbook.title}</CardTitle>
-          <Badge variant={status.variant} className="shrink-0">
-            {isActive(textbook) ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            {t(locale, status.key)}
-          </Badge>
-        </div>
-        <CardDescription className="truncate font-mono text-xs">
-          {textbook.source_filename} · {textbook.source_format.toUpperCase()}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="mt-auto flex flex-col gap-3">
-        {isActive(textbook) ? (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>{t(locale, "extractingChunks")}</span>
-              <span className="tabular-nums">
-                {textbook.completed_chunks}/{textbook.total_chunks}
+    <li className="flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-5 sm:px-5">
+      <div className="flex min-w-0 flex-1 items-start gap-3.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg border",
+            completed
+              ? "border-transparent bg-foreground text-background"
+              : "border-border bg-muted text-muted-foreground"
+          )}
+        >
+          {isActive(textbook) ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <FileText className="size-4" />
+          )}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            {completed ? (
+              <button
+                type="button"
+                onClick={onOpen}
+                className="min-w-0 cursor-pointer truncate text-left text-[15px] font-medium tracking-tight text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline"
+              >
+                {textbook.title}
+              </button>
+            ) : (
+              <span className="min-w-0 truncate text-[15px] font-medium tracking-tight text-foreground">
+                {textbook.title}
               </span>
-            </div>
-            <Progress value={percent} aria-label={t(locale, "extractingChunks")} />
+            )}
+            <Badge variant={status.variant}>{t(locale, status.key)}</Badge>
           </div>
-        ) : null}
-        {textbook.error_message !== null ? (
-          <Alert variant="destructive" className="px-3 py-2">
-            <CircleAlert aria-hidden="true" />
-            <AlertDescription className="line-clamp-3 text-xs">
-              {textbook.error_message}
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        <Separator />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onOpen}
-            disabled={textbook.extraction_status !== "completed"}
-          >
-            <BookOpen aria-hidden="true" />
-            {t(locale, "viewDetails")}
-          </Button>
-          {textbook.extraction_status === "failed" ? (
-            <Button variant="outline" size="sm" onClick={onRetry}>
-              <RefreshCw aria-hidden="true" />
-              {t(locale, "retryExtraction")}
-            </Button>
+          <p className="truncate font-mono text-xs text-muted-foreground">
+            {textbook.source_filename} · {textbook.source_format.toUpperCase()}
+          </p>
+          {isActive(textbook) ? (
+            <div className="mt-1.5 flex max-w-md flex-col gap-1.5">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>{t(locale, "extractingChunks")}</span>
+                <span className="font-mono tabular-nums">
+                  {textbook.completed_chunks}/{textbook.total_chunks}
+                </span>
+              </div>
+              <Progress value={percent} aria-label={t(locale, "extractingChunks")} />
+            </div>
           ) : null}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="ml-auto text-muted-foreground"
-                aria-label={t(locale, "moreActions")}
-              >
-                <MoreVertical aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem disabled={!canReconsolidate} onSelect={onReconsolidate}>
-                <ListTree aria-hidden="true" />
-                {t(locale, "reconsolidateSections")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onReextract}>
-                <RotateCcw aria-hidden="true" />
-                {t(locale, "reextractFromScratch")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={onDelete}
-                className="text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive"
-              >
-                <Trash2 aria-hidden="true" />
-                {t(locale, "deleteTextbook")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {textbook.error_message !== null ? (
+            <p className="mt-1 flex items-start gap-1.5 text-xs text-foreground">
+              <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+              <span className="line-clamp-2">{textbook.error_message}</span>
+            </p>
+          ) : null}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5 pl-12.5 sm:pl-0">
+        {textbook.extraction_status === "failed" ? (
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            <RefreshCw aria-hidden="true" />
+            {t(locale, "retryExtraction")}
+          </Button>
+        ) : null}
+        <Button variant="outline" size="sm" onClick={onOpen} disabled={!completed}>
+          <BookOpen aria-hidden="true" />
+          {t(locale, "viewDetails")}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
+              aria-label={t(locale, "moreActions")}
+            >
+              <MoreHorizontal aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem disabled={!canReconsolidate} onSelect={onReconsolidate}>
+              <ListTree aria-hidden="true" />
+              {t(locale, "reconsolidateSections")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onReextract}>
+              <RotateCcw aria-hidden="true" />
+              {t(locale, "reextractFromScratch")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onDelete} className="font-medium">
+              <Trash2 aria-hidden="true" />
+              {t(locale, "deleteTextbook")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </li>
   );
 }

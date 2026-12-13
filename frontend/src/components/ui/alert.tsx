@@ -10,9 +10,8 @@ export const alertVariants = cva(
         default: "border-border bg-card text-card-foreground",
         muted: "border-transparent bg-muted text-muted-foreground",
         destructive:
-          "border-destructive/30 bg-destructive/5 text-destructive [&>[data-slot=alert-description]]:text-destructive/90",
-        warning:
-          "border-amber-500/30 bg-amber-50/60 text-amber-900 dark:border-amber-400/20 dark:bg-amber-950/20 dark:text-amber-200",
+          "border-foreground/25 bg-foreground/[0.03] text-foreground [&>[data-slot=alert-description]]:text-foreground/85",
+        warning: "border-foreground/15 bg-muted/60 text-foreground",
       },
     },
     defaultVariants: {

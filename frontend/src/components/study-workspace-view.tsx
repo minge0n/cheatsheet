@@ -559,7 +559,10 @@ export function StudyWorkspaceView({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <Loader2 className="size-3.5 animate-spin text-warning" aria-hidden="true" />
+                <Loader2
+                  className="size-3.5 animate-spin text-muted-foreground"
+                  aria-hidden="true"
+                />
                 {t(locale, "generatingUnitsProgress")}
               </span>
               {scope.total_units !== undefined && scope.total_units > 0 ? (
@@ -684,7 +687,7 @@ export function StudyWorkspaceView({
                   <button
                     type="button"
                     onClick={() => handleSelectUnit(nextUnit.id)}
-                    className="group ml-auto inline-flex max-w-[46%] cursor-pointer items-center gap-2 text-right font-medium text-foreground transition-colors hover:text-accent-foreground"
+                    className="group ml-auto inline-flex max-w-[46%] cursor-pointer items-center gap-2 text-right font-medium text-foreground transition-colors hover:text-foreground/70"
                   >
                     <span className="truncate">
                       <span className="font-mono text-xs text-muted-foreground tabular-nums">

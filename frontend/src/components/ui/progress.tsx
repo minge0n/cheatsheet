@@ -16,7 +16,7 @@ export function Progress({
       {...props}
     >
       <Indicator
-        className="h-full w-full flex-1 rounded-full bg-[var(--ring)] transition-transform duration-500 ease-out"
+        className="h-full w-full flex-1 rounded-full bg-foreground transition-transform duration-500 ease-out"
         style={{ transform: `translateX(-${100 - percent}%)` }}
       />
     </Root>

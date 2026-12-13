@@ -232,7 +232,7 @@ export function SettingsPage({
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex min-w-0 items-center gap-2">
-                <KeyRound className="size-4 text-accent-foreground" aria-hidden="true" />
+                <KeyRound className="size-4 text-foreground" aria-hidden="true" />
                 {t(locale, "claudeSectionTitle")}
               </CardTitle>
               {claudeStatus !== null ? (
@@ -366,7 +366,7 @@ export function SettingsPage({
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Cpu className="size-4 text-accent-foreground" aria-hidden="true" />
+                <Cpu className="size-4 text-foreground" aria-hidden="true" />
                 {t(locale, "extractionSectionTitle")}
               </CardTitle>
             </CardHeader>
@@ -476,7 +476,7 @@ export function SettingsPage({
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <SlidersHorizontal className="size-4 text-accent-foreground" aria-hidden="true" />
+                <SlidersHorizontal className="size-4 text-foreground" aria-hidden="true" />
                 {t(locale, "defaultsSectionTitle")}
               </CardTitle>
             </CardHeader>
@@ -577,7 +577,7 @@ export function SettingsPage({
 
                 <div className="flex items-center justify-end gap-2 max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">
                   {savedNotice ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
                       <Check className="size-3.5" aria-hidden="true" />
                       {t(locale, "saved")}
                     </span>

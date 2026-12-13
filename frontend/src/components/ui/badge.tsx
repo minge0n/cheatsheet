@@ -11,12 +11,9 @@ export const badgeVariants = cva(
         secondary: "border-transparent bg-secondary text-secondary-foreground",
         outline: "border-border text-foreground",
         accent: "border-transparent bg-accent text-accent-foreground",
-        success:
-          "border-emerald-600/20 bg-emerald-50 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-950/60 dark:text-emerald-300",
-        warning:
-          "border-amber-600/20 bg-amber-50 text-amber-800 dark:border-amber-400/25 dark:bg-amber-950/60 dark:text-amber-300",
-        destructive:
-          "border-red-600/20 bg-red-50 text-red-700 dark:border-red-400/25 dark:bg-red-950/60 dark:text-red-300",
+        success: "border-transparent bg-foreground text-background",
+        warning: "border-dashed border-foreground/35 bg-transparent text-foreground",
+        destructive: "border-foreground/70 bg-transparent text-foreground",
       },
     },
     defaultVariants: {

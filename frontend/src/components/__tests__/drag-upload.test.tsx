@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../../lib/api";
@@ -29,7 +29,11 @@ describe("Drag-to-upload workflows", () => {
       expect(listSpy).toHaveBeenCalled();
     });
 
-    const dropzone = screen.getByTestId("textbook-dropzone");
+    expect(screen.queryByTestId("textbook-dropzone")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "교재 업로드" }));
+    const dialog = await screen.findByRole("dialog");
+
+    const dropzone = within(dialog).getByTestId("textbook-dropzone");
     const pdfFile = new File(["%PDF-1.7"], "linear_algebra.pdf", {
       type: "application/pdf",
     });
@@ -41,13 +45,17 @@ describe("Drag-to-upload workflows", () => {
       dataTransfer: { files: [pdfFile] },
     });
 
-    expect(screen.getByText("linear_algebra.pdf")).toBeInTheDocument();
+    expect(within(dialog).getByText("linear_algebra.pdf")).toBeInTheDocument();
 
-    const submitBtn = screen.getByRole("button", { name: /교재 업로드/ });
+    const submitBtn = within(dialog).getByRole("button", { name: /교재 업로드/ });
     expect(submitBtn).not.toBeDisabled();
     await user.click(submitBtn);
 
     expect(uploadSpy).toHaveBeenCalledWith("linear_algebra", pdfFile);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(screen.getByText("linear_algebra")).toBeInTheDocument();
 
     listSpy.mockRestore();
     uploadSpy.mockRestore();

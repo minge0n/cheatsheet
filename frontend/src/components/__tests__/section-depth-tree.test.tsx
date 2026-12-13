@@ -130,6 +130,7 @@ describe("Hierarchical section depth selector on ScopesPage", () => {
     });
 
     await user.click(screen.getByRole("button", { name: /새 시험범위 만들기/ }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
     await waitFor(() => {
       expect(listBooksSpy).toHaveBeenCalled();
     });

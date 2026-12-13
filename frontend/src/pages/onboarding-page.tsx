@@ -279,7 +279,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
               )}
             >
               {message.role !== "user" ? (
-                <span className="mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
+                <span className="mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
                   <Bot className="size-4" aria-hidden="true" />
                 </span>
               ) : null}

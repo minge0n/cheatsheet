@@ -1,9 +1,9 @@
 import {
+  BookCopy,
   BookMarked,
   BookOpen,
   ClipboardList,
   Languages,
-  Library,
   Loader2,
   type LucideIcon,
   Monitor,
@@ -46,9 +46,26 @@ export type AppSidebarProps = {
 
 export const PRIMARY_NAV_ITEMS: Array<{ to: string; key: TranslationKey; icon: LucideIcon }> = [
   { to: "/scopes", key: "navExamScopes", icon: BookOpen },
-  { to: "/textbooks", key: "navTextbooks", icon: Library },
+  { to: "/textbooks", key: "navTextbooks", icon: BookCopy },
   { to: "/problem-bank", key: "navProblemBank", icon: ClipboardList },
 ];
+
+const ITEM_BASE =
+  "flex shrink-0 items-center rounded-lg text-[13px] text-muted-foreground transition-[background-color,color,box-shadow] duration-150 outline-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+
+const RAIL_ITEM = "size-9 justify-center p-0";
+
+const EXPANDED_ITEM = "h-8 w-full gap-2.5 px-2.5";
+
+const RAIL_ACTIVE =
+  "aria-[current=page]:bg-foreground aria-[current=page]:text-background aria-[current=page]:shadow-sm aria-[current=page]:hover:bg-foreground aria-[current=page]:hover:text-background";
+
+const EXPANDED_ACTIVE =
+  "aria-[current=page]:bg-foreground/[0.07] aria-[current=page]:font-medium aria-[current=page]:text-foreground";
+
+function itemClass(isRail: boolean): string {
+  return cn(ITEM_BASE, isRail ? cn(RAIL_ITEM, RAIL_ACTIVE) : cn(EXPANDED_ITEM, EXPANDED_ACTIVE));
+}
 
 const THEME_ICONS: Record<ThemePreference, LucideIcon> = {
   light: Sun,
@@ -184,8 +201,8 @@ export function AppSidebar({
     >
       <div
         className={cn(
-          "flex h-12 shrink-0 items-center border-b border-sidebar-border",
-          isRail ? "justify-center px-0" : "gap-2 px-3"
+          "flex h-14 shrink-0 items-center",
+          isRail ? "justify-center px-0" : "gap-2 border-b border-sidebar-border px-3"
         )}
       >
         {isRail ? (
@@ -193,7 +210,7 @@ export function AppSidebar({
             label={t(locale, "expandSidebar")}
             size="icon"
             onClick={toggleMode}
-            className="size-9 text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
+            className={itemClass(true)}
           >
             <PanelLeftOpen aria-hidden="true" className="size-4" />
           </TooltipIconButton>
@@ -220,9 +237,14 @@ export function AppSidebar({
         )}
       </div>
 
+      {isRail ? <RailDivider /> : null}
+
       <nav
         aria-label={t(locale, "mainNavigation")}
-        className={cn("flex flex-col pt-2.5", isRail ? "items-center gap-1 px-0" : "gap-0.5 px-2")}
+        className={cn(
+          "flex flex-col",
+          isRail ? "items-center gap-1.5 px-0 py-3" : "gap-0.5 px-2 pt-2.5"
+        )}
       >
         {PRIMARY_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -233,15 +255,7 @@ export function AppSidebar({
               to={item.to}
               end={item.to === "/scopes"}
               aria-label={isRail ? label : undefined}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center rounded-md text-[13px] transition-colors",
-                  isRail ? "size-9 justify-center p-0" : "h-8 gap-2.5 px-2.5",
-                  isActive
-                    ? "bg-foreground/[0.07] font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
-                )
-              }
+              className={itemClass(isRail)}
             >
               <Icon className="size-4 shrink-0" aria-hidden="true" />
               {!isRail ? <span className="truncate">{label}</span> : null}
@@ -312,17 +326,20 @@ export function AppSidebar({
                         {scope.generation_status === "generating" ? (
                           <Loader2
                             aria-hidden="true"
-                            className="size-3 shrink-0 animate-spin text-warning"
+                            className="size-3 shrink-0 animate-spin text-muted-foreground"
                           />
                         ) : scope.generation_status === "failed" ? (
                           <span
                             aria-hidden="true"
-                            className="size-1.5 shrink-0 rounded-full bg-destructive"
+                            className="size-1.5 shrink-0 rounded-full ring-1 ring-foreground/70 ring-inset"
                           />
                         ) : (
                           <span
                             aria-hidden="true"
-                            className="size-1.5 shrink-0 rounded-full bg-foreground/25"
+                            className={cn(
+                              "size-1.5 shrink-0 rounded-full",
+                              active ? "bg-foreground" : "bg-foreground/25"
+                            )}
                           />
                         )}
                         <span className="truncate">{scope.title}</span>
@@ -338,10 +355,13 @@ export function AppSidebar({
         <div className="flex-1" />
       )}
 
+      {isRail ? <RailDivider /> : null}
+
       <div
+        data-testid="sidebar-utility-stack"
         className={cn(
-          "mt-auto flex flex-col border-t border-sidebar-border",
-          isRail ? "items-center gap-1 px-0 py-2.5" : "gap-0.5 p-2"
+          "flex shrink-0 flex-col",
+          isRail ? "items-center gap-1.5 px-0 py-3" : "gap-0.5 border-t border-sidebar-border p-2"
         )}
       >
         {isRail ? (
@@ -349,7 +369,7 @@ export function AppSidebar({
             label={t(locale, "globalMemory")}
             size="icon"
             onClick={onOpenMemory}
-            className="size-9 text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
+            className={itemClass(true)}
           >
             <NotebookPen aria-hidden="true" className="size-4" />
           </TooltipIconButton>
@@ -357,7 +377,7 @@ export function AppSidebar({
           <button
             type="button"
             onClick={onOpenMemory}
-            className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
+            className={cn(itemClass(false), "cursor-pointer")}
           >
             <NotebookPen className="size-4 shrink-0" aria-hidden="true" />
             <span className="truncate">{t(locale, "globalMemory")}</span>
@@ -366,44 +386,22 @@ export function AppSidebar({
 
         {(() => {
           const settingsLabel = t(locale, "navSettings");
+          const statusLabel = authenticated
+            ? t(locale, "claudeConnected")
+            : t(locale, "claudeSetupNeeded");
           const settingsLink = (
             <NavLink
               to="/settings"
               aria-label={isRail ? settingsLabel : undefined}
-              className={({ isActive }) =>
-                cn(
-                  "relative flex items-center rounded-md text-[13px] transition-colors",
-                  isRail ? "size-9 justify-center p-0" : "h-8 gap-2.5 px-2.5",
-                  isActive
-                    ? "bg-foreground/[0.07] font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
-                )
-              }
+              className={cn("relative", itemClass(isRail))}
             >
               <Settings className="size-4 shrink-0" aria-hidden="true" />
-              {claudeStatus !== null && isRail ? (
-                <span
-                  role="img"
-                  aria-label={
-                    authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
-                  }
-                  className={cn(
-                    "absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-sidebar",
-                    authenticated ? "bg-success" : "bg-warning"
-                  )}
-                />
-              ) : null}
               {!isRail ? <span className="truncate">{settingsLabel}</span> : null}
-              {claudeStatus !== null && !isRail ? (
-                <span
-                  role="img"
-                  aria-label={
-                    authenticated ? t(locale, "claudeConnected") : t(locale, "claudeSetupNeeded")
-                  }
-                  className={cn(
-                    "ml-auto size-2 shrink-0 rounded-full",
-                    authenticated ? "bg-success" : "bg-warning"
-                  )}
+              {claudeStatus !== null ? (
+                <ClaudeStatusDot
+                  label={statusLabel}
+                  authenticated={authenticated}
+                  className={isRail ? "absolute top-1.5 right-1.5" : "ml-auto"}
                 />
               ) : null}
             </NavLink>
@@ -428,8 +426,9 @@ export function AppSidebar({
               size={isRail ? "icon" : "sm"}
               aria-label={`${t(locale, "localeLabel")} · ${t(locale, "themeLabel")}`}
               className={cn(
-                "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
-                isRail ? "size-9 justify-center p-0" : "h-8 w-full justify-start gap-2.5 px-2.5"
+                itemClass(isRail),
+                "font-normal active:scale-100",
+                isRail ? "" : "justify-start"
               )}
             >
               <ActiveThemeIcon className="size-4 shrink-0" aria-hidden="true" />
@@ -474,5 +473,31 @@ export function AppSidebar({
         </DropdownMenu>
       </div>
     </aside>
+  );
+}
+
+function RailDivider(): ReactElement {
+  return <div aria-hidden="true" className="mx-auto h-px w-6 shrink-0 bg-sidebar-border" />;
+}
+
+function ClaudeStatusDot({
+  label,
+  authenticated,
+  className,
+}: {
+  label: string;
+  authenticated: boolean;
+  className: string;
+}): ReactElement {
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      className={cn(
+        "size-2 shrink-0 rounded-full ring-2 ring-sidebar",
+        authenticated ? "bg-current" : "bg-sidebar shadow-[inset_0_0_0_1.5px_currentColor]",
+        className
+      )}
+    />
   );
 }

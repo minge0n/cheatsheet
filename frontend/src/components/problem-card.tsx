@@ -42,14 +42,22 @@ export type ProblemCardProps = {
     photos: Array<File>;
   }) => Promise<void>;
   onSynthesizeVariant: (problem: ProblemWithAttempts) => void;
-  onAskAboutProblem: (problem: ProblemWithAttempts) => void;
+  onAskAboutProblem?: (problem: ProblemWithAttempts) => void;
+  variant?: "card" | "embedded";
 };
 
-const VERDICT: Record<ProblemAttemptView["verdict"], { key: TranslationKey; dotClass: string }> = {
-  correct: { key: "verdictCorrect", dotClass: "bg-success" },
-  partially_correct: { key: "verdictPartial", dotClass: "bg-warning" },
-  incorrect: { key: "verdictIncorrect", dotClass: "bg-destructive" },
-  pending: { key: "verdictPending", dotClass: "bg-muted-foreground" },
+export const VERDICT: Record<
+  ProblemAttemptView["verdict"],
+  { key: TranslationKey; dotClass: string }
+> = {
+  correct: { key: "verdictCorrect", dotClass: "bg-foreground" },
+  partially_correct: {
+    key: "verdictPartial",
+    dotClass:
+      "bg-[linear-gradient(90deg,var(--foreground)_50%,transparent_50%)] ring-1 ring-foreground ring-inset",
+  },
+  incorrect: { key: "verdictIncorrect", dotClass: "ring-1 ring-foreground ring-inset" },
+  pending: { key: "verdictPending", dotClass: "bg-muted-foreground/50" },
 };
 
 function fileKey(file: File): string {
@@ -71,7 +79,9 @@ export function ProblemCard({
   onSubmitAttempt,
   onSynthesizeVariant,
   onAskAboutProblem,
+  variant = "card",
 }: ProblemCardProps): ReactElement {
+  const embedded = variant === "embedded";
   const inputId = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -193,42 +203,52 @@ export function ProblemCard({
   return (
     <Card
       data-problem-id={problem.id}
-      className="group/prob my-8 overflow-hidden border-border/75 shadow-none"
+      className={cn(
+        "group/prob overflow-hidden shadow-none",
+        embedded ? "rounded-none border-0 bg-transparent" : "my-8 border-border/75"
+      )}
     >
-      <div className="flex flex-col gap-4 p-4 sm:p-6">
-        <div className="flex items-center gap-2">
-          {problem.is_recommended ? (
-            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              <Star aria-hidden="true" className="size-3.5 shrink-0 fill-warning text-warning" />
-              <span className="font-medium text-foreground">{t(locale, "recommendedBadge")}</span>
-              {problem.recommendation_reason !== null &&
-              problem.recommendation_reason.trim().length > 0 ? (
-                <span className="truncate">· {problem.recommendation_reason}</span>
-              ) : null}
-            </p>
-          ) : null}
+      <div className={cn("flex flex-col gap-4", embedded ? "p-0" : "p-4 sm:p-6")}>
+        {embedded ? null : (
+          <div className="flex items-center gap-2">
+            {problem.is_recommended ? (
+              <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <Star
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 fill-foreground text-foreground"
+                />
+                <span className="font-medium text-foreground">{t(locale, "recommendedBadge")}</span>
+                {problem.recommendation_reason !== null &&
+                problem.recommendation_reason.trim().length > 0 ? (
+                  <span className="truncate">· {problem.recommendation_reason}</span>
+                ) : null}
+              </p>
+            ) : null}
 
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover/prob:opacity-100 md:focus-within:opacity-100">
-            <TooltipIconButton
-              label={t(locale, "generateVariantProblem")}
-              size="icon-sm"
-              onClick={() => onSynthesizeVariant(problem)}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <Shuffle aria-hidden="true" className="size-3.5" />
-            </TooltipIconButton>
-            <TooltipIconButton
-              label={t(locale, "askInChat")}
-              size="icon-sm"
-              onClick={() => onAskAboutProblem(problem)}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <MessageSquareQuote aria-hidden="true" className="size-3.5" />
-            </TooltipIconButton>
+            <div className="ml-auto flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover/prob:opacity-100 md:focus-within:opacity-100">
+              <TooltipIconButton
+                label={t(locale, "generateVariantProblem")}
+                size="icon-sm"
+                onClick={() => onSynthesizeVariant(problem)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Shuffle aria-hidden="true" className="size-3.5" />
+              </TooltipIconButton>
+              {onAskAboutProblem === undefined ? null : (
+                <TooltipIconButton
+                  label={t(locale, "askInChat")}
+                  size="icon-sm"
+                  onClick={() => onAskAboutProblem(problem)}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <MessageSquareQuote aria-hidden="true" className="size-3.5" />
+                </TooltipIconButton>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
-        <MathMarkdown markdown={problem.prompt_markdown} />
+        {embedded ? null : <MathMarkdown markdown={problem.prompt_markdown} />}
 
         <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-3">
           {hasChoices ? (
@@ -475,7 +495,7 @@ export function ProblemCard({
                 <span className="ml-auto inline-flex items-center gap-1.5 text-foreground">
                   <span
                     aria-hidden="true"
-                    className={cn("size-1.5 rounded-full", VERDICT[latestAttempt.verdict].dotClass)}
+                    className={cn("size-2 rounded-full", VERDICT[latestAttempt.verdict].dotClass)}
                   />
                   <span>{t(locale, VERDICT[latestAttempt.verdict].key)}</span>
                   <span className="font-mono text-muted-foreground tabular-nums">
@@ -522,7 +542,7 @@ function AttemptView({
           {t(locale, "attemptLabel")} #{ordinal}
         </span>
         <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-          <span aria-hidden="true" className={cn("size-1.5 rounded-full", verdict.dotClass)} />
+          <span aria-hidden="true" className={cn("size-2 rounded-full", verdict.dotClass)} />
           {t(locale, verdict.key)}
         </span>
         <span className="font-mono text-muted-foreground tabular-nums">

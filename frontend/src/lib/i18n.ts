@@ -212,6 +212,24 @@ const KO = {
   expandWidget: "크게 보기",
   writeAnswer: "답안 작성",
   hideAnswerInput: "접기",
+  createScopeDescription: "교재와 단원을 고르면 AI가 수준을 확인한 뒤 맞춤 노트를 만듭니다.",
+  uploadTextbookDescription: "PDF · Markdown · TXT 교재를 올리면 AI가 단원별로 추출합니다.",
+  previousProblem: "이전 문제",
+  nextProblem: "다음 문제",
+  problemStatementTitle: "문제",
+  solveSectionTitle: "풀이 제출 · AI 채점",
+  referenceSolutionTitle: "모범 답안 · 풀이",
+  gradingRubricTitle: "채점 기준표",
+  notProvided: "제공되지 않음",
+  problemTypeMultipleChoice: "객관식",
+  problemTypeShortAnswer: "단답형",
+  problemTypeDescriptive: "서술형",
+  problemTypeDerivation: "유도 · 증명",
+  notAttempted: "미풀이",
+  metaTextbook: "교재",
+  metaProblemType: "유형",
+  metaDifficulty: "난이도",
+  metaOrigin: "출처",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -431,6 +449,26 @@ const EN: Record<TranslationKey, string> = {
   expandWidget: "Expand figure",
   writeAnswer: "Write answer",
   hideAnswerInput: "Collapse",
+  createScopeDescription:
+    "Pick textbooks and sections. The AI checks your level, then builds tailored notes.",
+  uploadTextbookDescription:
+    "Upload a PDF, Markdown, or TXT textbook. The AI extracts it section by section.",
+  previousProblem: "Previous problem",
+  nextProblem: "Next problem",
+  problemStatementTitle: "Problem",
+  solveSectionTitle: "Submit & AI grading",
+  referenceSolutionTitle: "Reference solution",
+  gradingRubricTitle: "Grading rubric",
+  notProvided: "Not provided",
+  problemTypeMultipleChoice: "Multiple choice",
+  problemTypeShortAnswer: "Short answer",
+  problemTypeDescriptive: "Descriptive",
+  problemTypeDerivation: "Derivation",
+  notAttempted: "Not attempted",
+  metaTextbook: "Textbook",
+  metaProblemType: "Type",
+  metaDifficulty: "Difficulty",
+  metaOrigin: "Source",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };

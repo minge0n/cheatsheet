@@ -45,7 +45,7 @@ export function ErrorNotice({ message }: { message: string | null }): ReactEleme
   }
 
   return (
-    <Alert variant="destructive" className="border-destructive/30 bg-destructive/5">
+    <Alert variant="destructive">
       <CircleAlert aria-hidden="true" />
       <AlertDescription>{message}</AlertDescription>
     </Alert>

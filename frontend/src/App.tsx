@@ -298,7 +298,9 @@ export function App(): ReactElement {
                         }
                         className={cn(
                           "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-background",
-                          authenticated ? "bg-success" : "bg-warning"
+                          authenticated
+                            ? "bg-foreground"
+                            : "border border-foreground/60 bg-background"
                         )}
                       />
                     ) : null}

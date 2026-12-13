@@ -98,7 +98,7 @@ export function ClaudeSetupBanner({
         </div>
         {awaitingCode ? (
           <div className="flex w-full max-w-xl flex-col gap-3">
-            <Separator className="bg-amber-500/20" />
+            <Separator className="bg-border" />
             <ClaudeOauthCodeForm
               locale={locale}
               authUrl={pendingUrl}
@@ -117,7 +117,7 @@ export function ClaudeSetupBanner({
             {t(locale, "openAuthUrl")}
           </a>
         ) : null}
-        <Separator className="max-w-xl bg-amber-500/20" />
+        <Separator className="max-w-xl bg-border" />
         <form onSubmit={handleSubmit} className="flex w-full max-w-xl items-center gap-2">
           <div className="relative w-full">
             <KeyRound

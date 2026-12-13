@@ -153,7 +153,7 @@ export function ScratchpadDialog({
       )}
       <DialogFooter>
         {savedAt !== null && !dirty ? (
-          <span className="mr-auto inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+          <span className="mr-auto inline-flex items-center gap-1 text-xs font-medium text-foreground">
             <Check className="size-3.5" aria-hidden="true" />
             {t(locale, "saved")}
           </span>

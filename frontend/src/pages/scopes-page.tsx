@@ -52,7 +52,6 @@ const STATUS: Record<
 };
 
 export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [scopes, setScopes] = useState<Array<ExamScopeRecord>>([]);
   const [loading, setLoading] = useState(true);
@@ -71,8 +70,8 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
     setRegeneratingId(scopeId);
     setError(null);
     try {
-      await api.generateScopeMaterials(scopeId);
-      navigate(`/scopes/${scopeId}/onboarding`);
+      const updated = await api.generateScopeMaterials(scopeId);
+      setScopes((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -208,14 +207,20 @@ export function ScopesPage({ locale }: { locale: UiLocale }): ReactElement {
                   <CardFooter className="mt-auto flex flex-wrap gap-2">
                     <Button
                       asChild
-                      variant={ready ? "default" : "outline"}
+                      variant={ready || scope.onboarding_completed ? "default" : "outline"}
                       size="sm"
                       className="w-full sm:w-auto"
                     >
                       <Link
-                        to={ready ? `/scopes/${scope.id}/study` : `/scopes/${scope.id}/onboarding`}
+                        to={
+                          ready || scope.onboarding_completed
+                            ? `/scopes/${scope.id}/study`
+                            : `/scopes/${scope.id}/onboarding`
+                        }
                       >
-                        {ready ? t(locale, "openStudyWorkspace") : t(locale, "continueOnboarding")}
+                        {ready || scope.onboarding_completed
+                          ? t(locale, "openStudyWorkspace")
+                          : t(locale, "continueOnboarding")}
                         <ArrowRight aria-hidden="true" />
                       </Link>
                     </Button>

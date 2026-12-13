@@ -283,7 +283,7 @@ export function AppSidebar({
               <ul className="flex flex-col gap-0.5">
                 {scopes.slice(0, 12).map((scope) => {
                   const dest =
-                    scope.generation_status === "ready"
+                    scope.generation_status === "ready" || scope.onboarding_completed
                       ? `/scopes/${scope.id}/study`
                       : `/scopes/${scope.id}/onboarding`;
                   const active = location.pathname.startsWith(`/scopes/${scope.id}/`);

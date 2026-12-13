@@ -64,6 +64,7 @@ import {
 } from "./ui/dropdown-menu";
 import { Input } from "./ui/input";
 import { PaginationBar } from "./ui/pagination";
+import { Progress } from "./ui/progress";
 import { ScrollArea } from "./ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Textarea } from "./ui/textarea";
@@ -525,7 +526,10 @@ export function StudyWorkspaceView({
                 {onRegenerateScope !== undefined ? (
                   <>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={onRegenerateScope}>
+                    <DropdownMenuItem
+                      disabled={scope.generation_status === "generating"}
+                      onSelect={onRegenerateScope}
+                    >
                       <RefreshCw aria-hidden="true" />
                       {t(locale, "regenerateScope")}
                     </DropdownMenuItem>
@@ -546,6 +550,43 @@ export function StudyWorkspaceView({
             ) : null}
           </div>
         </header>
+
+        {scope.generation_status === "generating" ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex shrink-0 flex-col gap-1.5 border-b border-border bg-sidebar/75 px-4 py-2 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                <Loader2 className="size-3.5 animate-spin text-warning" aria-hidden="true" />
+                {t(locale, "generatingUnitsProgress")}
+              </span>
+              {scope.total_units !== undefined && scope.total_units > 0 ? (
+                <span className="font-mono text-muted-foreground tabular-nums">
+                  {scope.completed_units === undefined ? 0 : scope.completed_units} /{" "}
+                  {scope.total_units} {t(locale, "unitsCountSuffix")}
+                </span>
+              ) : null}
+            </div>
+            <Progress
+              value={
+                scope.total_units !== undefined && scope.total_units > 0
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        ((scope.completed_units === undefined ? 0 : scope.completed_units) /
+                          scope.total_units) *
+                          100
+                      )
+                    )
+                  : 12
+              }
+              aria-label={t(locale, "generatingUnitsProgress")}
+              className="h-1"
+            />
+          </div>
+        ) : null}
 
         <ScrollArea
           viewportRef={leftPaneRef}

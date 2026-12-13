@@ -1,6 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { ErrorNotice } from "../components/page-shell";
 import { ProblemSynthesizerDialog } from "../components/problem-synthesizer-dialog";
 import { ScratchpadDialog } from "../components/scratchpad-dialog";
@@ -35,7 +35,6 @@ export function StudyPage({
   resolvedTheme: ResolvedTheme;
 }): ReactElement {
   const params = useParams();
-  const navigate = useNavigate();
   const scopeId = params.scopeId === undefined ? "" : params.scopeId;
   const [scope, setScope] = useState<ExamScopeRecord | null>(null);
   const [units, setUnits] = useState<Array<StudyUnitView>>([]);
@@ -173,10 +172,47 @@ export function StudyPage({
     }
   }
 
+  const isScopeGenerating = scope !== null && scope.generation_status === "generating";
+
+  useEffect(() => {
+    if (scopeId === "" || !isScopeGenerating) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      api
+        .getExamScope(scopeId)
+        .then((latest) => {
+          if (cancelled) {
+            return;
+          }
+          setScope(latest);
+          if (latest.generation_status === "ready") {
+            void Promise.all([reloadUnits(), reloadProblems()]).catch((err: unknown) =>
+              setError(errorMessage(err))
+            );
+          } else if (latest.generation_status === "failed") {
+            const reason =
+              latest.generation_error !== undefined && latest.generation_error !== null
+                ? latest.generation_error
+                : t(locale, "generationFailed");
+            setError(reason);
+          }
+        })
+        .catch(() => undefined);
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [scopeId, isScopeGenerating, reloadUnits, reloadProblems, locale]);
+
   async function handleRegenerateScope(): Promise<void> {
     try {
-      await api.generateScopeMaterials(scopeId);
-      navigate(`/scopes/${scopeId}/onboarding`);
+      setError(null);
+      const updated = await api.generateScopeMaterials(scopeId);
+      setScope(updated);
     } catch (err) {
       setError(errorMessage(err));
     }

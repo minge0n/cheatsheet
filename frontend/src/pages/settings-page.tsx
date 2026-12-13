@@ -109,16 +109,12 @@ export function SettingsPage({
     default_output_language: locale,
     default_preserve_english_terms: true,
     extraction_concurrency: 6,
-    pages_per_chunk: 8,
-    extraction_model: "sonnet",
-    tutor_model: "opus",
     main_model: "opus",
     subagent_model: "sonnet",
     context_window_tokens: 800000,
   });
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [concurrencyDraft, setConcurrencyDraft] = useState("6");
-  const [pagesDraft, setPagesDraft] = useState("8");
   const [contextWindowDraft, setContextWindowDraft] = useState("800000");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -131,21 +127,9 @@ export function SettingsPage({
       .getSettings()
       .then((loaded) => {
         if (!cancelled) {
-          const resolvedMainModel =
-            loaded.main_model === undefined ? loaded.tutor_model : loaded.main_model;
-          const resolvedSubagentModel =
-            loaded.subagent_model === undefined ? loaded.extraction_model : loaded.subagent_model;
-          const resolvedContextTokens =
-            loaded.context_window_tokens === undefined ? 800000 : loaded.context_window_tokens;
-          setForm({
-            ...loaded,
-            main_model: resolvedMainModel,
-            subagent_model: resolvedSubagentModel,
-            context_window_tokens: resolvedContextTokens,
-          });
+          setForm(loaded);
           setConcurrencyDraft(String(loaded.extraction_concurrency));
-          setPagesDraft(String(loaded.pages_per_chunk));
-          setContextWindowDraft(String(resolvedContextTokens));
+          setContextWindowDraft(String(loaded.context_window_tokens));
           setError(null);
         }
       })
@@ -168,44 +152,24 @@ export function SettingsPage({
   async function handleSaveSettings(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const parsedConcurrency = Number.parseInt(concurrencyDraft, 10);
-    const parsedPages = Number.parseInt(pagesDraft, 10);
     const parsedContextTokens = Number.parseInt(contextWindowDraft, 10);
-    const fallbackContextTokens =
-      form.context_window_tokens === undefined ? 800000 : form.context_window_tokens;
-    const selectedMainModel = form.main_model === undefined ? form.tutor_model : form.main_model;
-    const selectedSubagentModel =
-      form.subagent_model === undefined ? form.extraction_model : form.subagent_model;
     const payload: UserSettings = {
       ...form,
       extraction_concurrency: Number.isFinite(parsedConcurrency)
         ? Math.min(Math.max(parsedConcurrency, 1), 16)
         : form.extraction_concurrency,
-      pages_per_chunk: Number.isFinite(parsedPages)
-        ? Math.min(Math.max(parsedPages, 1), 30)
-        : form.pages_per_chunk,
-      main_model: selectedMainModel,
-      subagent_model: selectedSubagentModel,
-      tutor_model: selectedMainModel,
-      extraction_model: selectedSubagentModel,
       context_window_tokens: Number.isFinite(parsedContextTokens)
         ? Math.min(Math.max(parsedContextTokens, 100000), 1000000)
-        : fallbackContextTokens,
+        : form.context_window_tokens,
     };
     setSaving(true);
     setSavedNotice(false);
     setError(null);
     try {
       const updated = await api.updateSettings(payload);
-      const updatedContextTokens =
-        updated.context_window_tokens === undefined
-          ? payload.context_window_tokens
-          : updated.context_window_tokens;
       setForm(updated);
       setConcurrencyDraft(String(updated.extraction_concurrency));
-      setPagesDraft(String(updated.pages_per_chunk));
-      setContextWindowDraft(
-        String(updatedContextTokens === undefined ? 800000 : updatedContextTokens)
-      );
+      setContextWindowDraft(String(updated.context_window_tokens));
       onSettingsSaved(updated);
       setSavedNotice(true);
     } catch (err) {
@@ -385,19 +349,6 @@ export function SettingsPage({
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor={`${formId}-pages`}>{t(locale, "pagesPerChunkLabel")}</Label>
-                <Input
-                  id={`${formId}-pages`}
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={pagesDraft}
-                  disabled={formDisabled}
-                  onChange={(event) => setPagesDraft(event.target.value)}
-                />
-              </div>
-
-              <div className="flex flex-col gap-2 sm:col-span-2">
                 <Label htmlFor={`${formId}-ctx-window`}>{t(locale, "contextWindowLabel")}</Label>
                 <Input
                   id={`${formId}-ctx-window`}
@@ -416,16 +367,11 @@ export function SettingsPage({
               <div className="flex flex-col gap-2 sm:col-span-2">
                 <Label htmlFor={`${formId}-main-model`}>{t(locale, "mainModelLabel")}</Label>
                 <Select
-                  value={form.main_model === undefined ? form.tutor_model : form.main_model}
+                  value={form.main_model}
                   disabled={formDisabled}
-                  onValueChange={(value) => {
-                    const parsed = parseModel(value);
-                    setForm((prev) => ({
-                      ...prev,
-                      main_model: parsed,
-                      tutor_model: parsed,
-                    }));
-                  }}
+                  onValueChange={(value) =>
+                    setForm((prev) => ({ ...prev, main_model: parseModel(value) }))
+                  }
                 >
                   <SelectTrigger id={`${formId}-main-model`}>
                     <SelectValue />
@@ -445,18 +391,11 @@ export function SettingsPage({
                   {t(locale, "subagentModelLabel")}
                 </Label>
                 <Select
-                  value={
-                    form.subagent_model === undefined ? form.extraction_model : form.subagent_model
-                  }
+                  value={form.subagent_model}
                   disabled={formDisabled}
-                  onValueChange={(value) => {
-                    const parsed = parseModel(value);
-                    setForm((prev) => ({
-                      ...prev,
-                      subagent_model: parsed,
-                      extraction_model: parsed,
-                    }));
-                  }}
+                  onValueChange={(value) =>
+                    setForm((prev) => ({ ...prev, subagent_model: parseModel(value) }))
+                  }
                 >
                   <SelectTrigger id={`${formId}-subagent-model`}>
                     <SelectValue />

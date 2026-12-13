@@ -16,12 +16,9 @@ export type UserSettings = {
   default_output_language: UiLocale;
   default_preserve_english_terms: boolean;
   extraction_concurrency: number;
-  pages_per_chunk: number;
-  extraction_model: ModelChoice;
-  tutor_model: ModelChoice;
-  main_model?: ModelChoice;
-  subagent_model?: ModelChoice;
-  context_window_tokens?: number;
+  main_model: ModelChoice;
+  subagent_model: ModelChoice;
+  context_window_tokens: number;
 };
 
 export type ClaudeSetupStatus = {

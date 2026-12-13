@@ -3,7 +3,6 @@ import {
   CircleAlert,
   ExternalLink,
   FileText,
-  ListTree,
   Loader2,
   MoreHorizontal,
   RefreshCw,
@@ -424,9 +423,6 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
                 textbook={textbook}
                 onOpen={() => void openDetail(textbook.id)}
                 onRetry={() => void runAndReload(() => api.retryTextbookExtraction(textbook.id))}
-                onReconsolidate={() =>
-                  void runAndReload(() => api.reconsolidateTextbook(textbook.id))
-                }
                 onReextract={() =>
                   void runAndReload(() => api.retryTextbookExtraction(textbook.id, true))
                 }
@@ -715,7 +711,6 @@ function TextbookRow({
   textbook,
   onOpen,
   onRetry,
-  onReconsolidate,
   onReextract,
   onDelete,
 }: {
@@ -723,13 +718,11 @@ function TextbookRow({
   textbook: TextbookRecord;
   onOpen: () => void;
   onRetry: () => void;
-  onReconsolidate: () => void;
   onReextract: () => void;
   onDelete: () => void;
 }): ReactElement {
   const status = STATUS[textbook.extraction_status];
   const completed = textbook.extraction_status === "completed";
-  const canReconsolidate = completed || textbook.total_chunks > 0;
   const planning = textbook.total_chunks === 0;
   const percent =
     textbook.total_chunks > 0
@@ -825,10 +818,6 @@ function TextbookRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!canReconsolidate} onSelect={onReconsolidate}>
-              <ListTree aria-hidden="true" />
-              {t(locale, "reconsolidateSections")}
-            </DropdownMenuItem>
             <DropdownMenuItem onSelect={onReextract}>
               <RotateCcw aria-hidden="true" />
               {t(locale, "reextractFromScratch")}

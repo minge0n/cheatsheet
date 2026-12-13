@@ -75,12 +75,12 @@ function parseTheme(v: unknown): ThemePreference {
   return "system";
 }
 
-function parseModelChoice(v: unknown): ModelChoice {
-  if (v === "sonnet" || v === "opus" || v === "haiku") {
+function parseModelChoice(v: unknown, fallback: ModelChoice): ModelChoice {
+  if (v === "default" || v === "sonnet" || v === "opus" || v === "haiku") {
     return v;
   }
 
-  return "default";
+  return fallback;
 }
 
 function parseSectionKind(v: unknown): SectionKind {
@@ -102,12 +102,8 @@ function decodeUserSettings(raw: unknown): UserSettings {
     default_output_language: parseLocale(raw.default_output_language),
     default_preserve_english_terms: bool(raw.default_preserve_english_terms, true),
     extraction_concurrency: num(raw.extraction_concurrency, 6),
-    pages_per_chunk: num(raw.pages_per_chunk, 8),
-    extraction_model: parseModelChoice(raw.extraction_model),
-    tutor_model: parseModelChoice(raw.tutor_model),
-    main_model: raw.main_model === undefined ? "opus" : parseModelChoice(raw.main_model),
-    subagent_model:
-      raw.subagent_model === undefined ? "sonnet" : parseModelChoice(raw.subagent_model),
+    main_model: parseModelChoice(raw.main_model, "opus"),
+    subagent_model: parseModelChoice(raw.subagent_model, "sonnet"),
     context_window_tokens: num(raw.context_window_tokens, 800000),
   };
 }
@@ -537,9 +533,6 @@ export const api = {
       { method: "POST" },
       () => undefined
     );
-  },
-  reconsolidateTextbook(id: string): Promise<void> {
-    return requestJson(`/api/textbooks/${id}/reconsolidate`, { method: "POST" }, () => undefined);
   },
   deleteTextbook(id: string): Promise<void> {
     return requestJson(`/api/textbooks/${id}`, { method: "DELETE" }, () => undefined);

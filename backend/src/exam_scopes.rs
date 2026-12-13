@@ -689,7 +689,7 @@ async fn generate_study_materials_inner(
         .max(1);
     let model_override = user_settings
         .as_ref()
-        .map(|s| s.tutor_model.as_str())
+        .map(|s| s.subagent_model.as_str())
         .filter(|m| *m != "default")
         .map(ToOwned::to_owned);
 

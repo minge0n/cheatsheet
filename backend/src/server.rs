@@ -26,8 +26,8 @@ use crate::study::{
 };
 use crate::textbooks::{
     delete_textbook, list_textbook_figures, list_textbook_sections, list_textbooks,
-    orchestrate_textbook_extraction, reconsolidate_textbook_from_checkpoints,
-    register_uploaded_textbook_from_temp_file, slice_raw_pdf_range,
+    orchestrate_textbook_extraction, register_uploaded_textbook_from_temp_file,
+    slice_raw_pdf_range,
 };
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Query, State};
@@ -527,20 +527,6 @@ async fn post_retry_textbook_extract_handler(
     Ok(Json(
         json!({ "restarted": true, "reset": query.reset, "textbook_id": textbook_id }),
     ))
-}
-
-async fn post_reconsolidate_textbook_handler(
-    State(state): State<AppState>,
-    AxumPath(textbook_id): AxumPath<Uuid>,
-) -> Result<Json<Value>, ApiError> {
-    let sections =
-        reconsolidate_textbook_from_checkpoints(&state.pool, &state.storage_dir, textbook_id)
-            .await?;
-    Ok(Json(json!({
-        "textbook_id": textbook_id,
-        "sections_count": sections.len(),
-        "sections": sections,
-    })))
 }
 
 async fn delete_textbook_handler(
@@ -1186,10 +1172,6 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/textbooks/{id}/extract",
             post(post_retry_textbook_extract_handler),
-        )
-        .route(
-            "/api/textbooks/{id}/reconsolidate",
-            post(post_reconsolidate_textbook_handler),
         )
         .route(
             "/api/textbooks/{id}/progress-sse",

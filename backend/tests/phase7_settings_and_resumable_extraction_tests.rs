@@ -83,11 +83,8 @@ async fn persists_and_updates_full_user_settings() {
             default_output_language: "en".to_string(),
             default_preserve_english_terms: false,
             extraction_concurrency: 10,
-            pages_per_chunk: 12,
-            extraction_model: "sonnet".to_string(),
-            tutor_model: "opus".to_string(),
             main_model: "opus".to_string(),
-            subagent_model: "sonnet".to_string(),
+            subagent_model: "haiku".to_string(),
             context_window_tokens: 850_000,
         },
     )
@@ -95,8 +92,9 @@ async fn persists_and_updates_full_user_settings() {
     .unwrap();
 
     assert_eq!(updated.extraction_concurrency, 10);
-    assert_eq!(updated.pages_per_chunk, 12);
-    assert_eq!(updated.tutor_model, "opus");
+    assert_eq!(updated.main_model, "opus");
+    assert_eq!(updated.subagent_model, "haiku");
+    assert_eq!(updated.context_window_tokens, 850_000);
     assert_eq!(updated.default_output_language, "en");
 
     let restored = update_user_settings(
@@ -108,9 +106,6 @@ async fn persists_and_updates_full_user_settings() {
             default_output_language: "ko".to_string(),
             default_preserve_english_terms: true,
             extraction_concurrency: 6,
-            pages_per_chunk: 8,
-            extraction_model: "sonnet".to_string(),
-            tutor_model: "default".to_string(),
             main_model: "opus".to_string(),
             subagent_model: "sonnet".to_string(),
             context_window_tokens: 800_000,

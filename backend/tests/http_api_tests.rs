@@ -254,3 +254,78 @@ async fn paginates_and_filters_problem_bank_over_http() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn settings_omits_legacy_fields_and_reconsolidate_route_is_removed() {
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        "postgres://cheatsheet:cheatsheet@127.0.0.1:5432/cheatsheet_test".to_string()
+    });
+    let pool = init_db(&db_url).await.unwrap();
+    let default_user = ensure_default_user(&pool).await.unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let claude_dir = temp.path().join("claude-auth");
+
+    let state = AppState {
+        pool,
+        default_user,
+        storage_dir: temp.path().to_path_buf(),
+        skills_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills"),
+        claude_cli: ClaudeCliRuntime::new("claude").with_config_dir(claude_dir.clone()),
+        claude_auth: ClaudeAuthManager::new("claude", claude_dir),
+        agent_runtime: Arc::new(DummyRuntime),
+        mcp_self_url: "http://127.0.0.1:8080/api/mcp".to_string(),
+        active_scope_jobs: Arc::new(tokio::sync::Mutex::new(std::collections::HashSet::new())),
+    };
+
+    let app = build_router(state);
+
+    let settings_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/settings")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(settings_res.status(), StatusCode::OK);
+    let settings_bytes = settings_res.into_body().collect().await.unwrap().to_bytes();
+    let settings_json: Value = serde_json::from_slice(&settings_bytes).unwrap();
+    let obj = settings_json.as_object().expect("settings JSON object");
+
+    assert!(obj.contains_key("main_model"));
+    assert!(obj.contains_key("subagent_model"));
+    assert!(obj.contains_key("context_window_tokens"));
+    assert!(
+        !obj.contains_key("pages_per_chunk"),
+        "legacy pages_per_chunk must not be exposed on /api/settings"
+    );
+    assert!(
+        !obj.contains_key("extraction_model"),
+        "legacy extraction_model must not be exposed on /api/settings"
+    );
+    assert!(
+        !obj.contains_key("tutor_model"),
+        "legacy tutor_model must not be exposed on /api/settings"
+    );
+
+    let reconsolidate_res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!(
+                    "/api/textbooks/{}/reconsolidate",
+                    uuid::Uuid::new_v4()
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        reconsolidate_res.status(),
+        StatusCode::NOT_FOUND,
+        "legacy /api/textbooks/{{id}}/reconsolidate endpoint must be removed"
+    );
+}

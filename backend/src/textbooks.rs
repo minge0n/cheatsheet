@@ -1573,53 +1573,7 @@ async fn persist_consolidated_sections_and_problems(
     map_textbook_row(&updated_row)
 }
 
-pub async fn reconsolidate_textbook_from_checkpoints(
-    pool: &PgPool,
-    storage_dir: &Path,
-    textbook_id: Uuid,
-) -> anyhow::Result<Vec<TextbookSectionRecord>> {
-    let row = sqlx::query(
-        r#"
-        SELECT id, user_id, title, source_filename, source_format, file_path,
-               extracted_markdown_path, extraction_status, total_chunks, completed_chunks, error_message
-        FROM textbooks
-        WHERE id = $1
-        "#,
-    )
-    .bind(textbook_id)
-    .fetch_one(pool)
-    .await?;
-    let book = map_textbook_row(&row)?;
-
-    let checkpoint_rows = sqlx::query(
-        "SELECT chunk_index, start_page, end_page, payload_json FROM textbook_chunk_results WHERE textbook_id = $1 ORDER BY chunk_index ASC",
-    )
-    .bind(textbook_id)
-    .fetch_all(pool)
-    .await?;
-
-    if checkpoint_rows.is_empty() {
-        anyhow::bail!("no saved chunk checkpoints found for textbook {textbook_id}");
-    }
-
-    let mut ordered = Vec::with_capacity(checkpoint_rows.len());
-    for crow in checkpoint_rows {
-        let cidx: i32 = crow.try_get("chunk_index")?;
-        let sp: Option<i32> = crow.try_get("start_page")?;
-        let ep: Option<i32> = crow.try_get("end_page")?;
-        let pjson: Value = crow.try_get("payload_json")?;
-        let parsed: ExtractedChunkPayload = serde_json::from_value(pjson)?;
-        ordered.push((cidx as usize, sp, ep, parsed));
-    }
-
-    let book_dir = storage_dir.join("textbooks").join(textbook_id.to_string());
-    let cropped = crop_and_prepare_figures_from_chunks(&book, &book_dir, &mut ordered).await?;
-    let drafts = consolidate_chunks(ordered);
-    let _ =
-        persist_consolidated_sections_and_problems(pool, &book, &book_dir, drafts, cropped).await?;
-
-    list_textbook_sections(pool, textbook_id).await
-}
+const FALLBACK_PAGES_PER_CHUNK: i32 = 12;
 
 pub async fn extract_textbook_parallel(
     pool: &PgPool,
@@ -1643,13 +1597,9 @@ pub async fn extract_textbook_parallel(
     let book = map_textbook_row(&row)?;
 
     let user_settings = get_user_settings(pool, book.user_id).await.ok();
-    let pages_per_chunk = user_settings
-        .as_ref()
-        .map(|s| s.pages_per_chunk)
-        .unwrap_or(8);
     let model_override = user_settings
         .as_ref()
-        .map(|s| s.extraction_model.as_str())
+        .map(|s| s.subagent_model.as_str())
         .filter(|m| *m != "default")
         .map(ToOwned::to_owned);
 
@@ -1657,7 +1607,12 @@ pub async fn extract_textbook_parallel(
     tokio::fs::create_dir_all(&book_dir).await?;
 
     let planned_chunks: Vec<PlannedChunk> = if book.source_format == "pdf" {
-        plan_pdf_chunks(Path::new(&book.file_path), &book_dir, pages_per_chunk).await?
+        plan_pdf_chunks(
+            Path::new(&book.file_path),
+            &book_dir,
+            FALLBACK_PAGES_PER_CHUNK,
+        )
+        .await?
     } else {
         let raw = tokio::fs::read_to_string(&book.file_path).await?;
         split_markdown_into_chunks(&raw, 120)

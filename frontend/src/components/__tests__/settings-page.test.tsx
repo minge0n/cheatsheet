@@ -13,9 +13,6 @@ describe("SettingsPage", () => {
       default_output_language: "ko",
       default_preserve_english_terms: true,
       extraction_concurrency: 6,
-      pages_per_chunk: 8,
-      extraction_model: "sonnet",
-      tutor_model: "opus",
       main_model: "opus",
       subagent_model: "sonnet",
       context_window_tokens: 800000,
@@ -57,6 +54,7 @@ describe("SettingsPage", () => {
     expect(screen.getByText(/me@mingeon\.me/)).toBeInTheDocument();
     expect(screen.getByLabelText(/메인 오케스트레이터/)).toBeInTheDocument();
     expect(screen.getByLabelText(/병렬 서브에이전트 워커 모델/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/PDF 청크당 페이지 수/)).toBeNull();
 
     const concurrencyInput = screen.getByLabelText(/병렬 추출 동시 워커 수/);
     await user.clear(concurrencyInput);
@@ -79,6 +77,9 @@ describe("SettingsPage", () => {
     expect(savedArg[0].main_model).toBe("opus");
     expect(savedArg[0].subagent_model).toBe("sonnet");
     expect(savedArg[0].context_window_tokens).toBe(900000);
+    expect(savedArg[0]).not.toHaveProperty("pages_per_chunk");
+    expect(savedArg[0]).not.toHaveProperty("extraction_model");
+    expect(savedArg[0]).not.toHaveProperty("tutor_model");
     expect(onSettingsSaved).toHaveBeenCalledTimes(1);
 
     getSpy.mockRestore();
@@ -93,9 +94,9 @@ describe("SettingsPage", () => {
       default_output_language: "ko",
       default_preserve_english_terms: true,
       extraction_concurrency: 6,
-      pages_per_chunk: 8,
-      extraction_model: "sonnet",
-      tutor_model: "default",
+      main_model: "default",
+      subagent_model: "sonnet",
+      context_window_tokens: 800000,
     });
     const onSubmitOauthCode = vi.fn();
 

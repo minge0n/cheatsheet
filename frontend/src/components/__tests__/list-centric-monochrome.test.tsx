@@ -319,6 +319,21 @@ describe("Textbooks list with upload modal", () => {
     expect(within(dialog).getByTestId("textbook-dropzone")).toBeInTheDocument();
   });
 
+  it("omits the legacy section tree rebuild action from a completed textbook's more actions menu", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listTextbooks").mockResolvedValue([makeTextbook({})]);
+
+    render(<TextbooksPage locale="ko" />);
+
+    const list = await screen.findByTestId("textbook-list");
+    await user.click(within(list).getByRole("button", { name: "더 보기" }));
+
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: /처음부터 다시 추출/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: /교재 삭제/ })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: /단원 트리 재정렬/ })).toBeNull();
+  });
+
   it("opens the upload modal with the file attached when a textbook is dropped onto the page", async () => {
     vi.spyOn(api, "listTextbooks").mockResolvedValue([]);
     render(<TextbooksPage locale="ko" />);

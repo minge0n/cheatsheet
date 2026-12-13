@@ -9,7 +9,7 @@ use cheatsheet_backend::exam_scopes::{
 use cheatsheet_backend::problem_bank::list_problems;
 use cheatsheet_backend::skills::{compose_extractor_system_prompt, load_skill};
 use cheatsheet_backend::textbooks::{
-    reconsolidate_textbook_from_checkpoints, register_uploaded_textbook,
+    extract_textbook_parallel, list_textbook_sections, register_uploaded_textbook,
 };
 use serde_json::json;
 use std::path::Path;
@@ -59,6 +59,38 @@ fn extractor_prompt_forbids_translating_korean_textbooks_into_english() {
     assert!(prompt.contains("exact printed language of the source textbook"));
 }
 
+struct FiveChunkTocExtractorRuntime {
+    payloads: Vec<serde_json::Value>,
+}
+
+#[async_trait]
+impl AgentRuntime for FiveChunkTocExtractorRuntime {
+    async fn run_streaming(
+        &self,
+        invocation: AgentInvocation,
+        _event_tx: Option<mpsc::Sender<AgentStreamEvent>>,
+    ) -> anyhow::Result<AgentCompletion> {
+        let idx = if invocation.input.text.contains("chunk #1") {
+            0
+        } else if invocation.input.text.contains("chunk #2") {
+            1
+        } else if invocation.input.text.contains("chunk #3") {
+            2
+        } else if invocation.input.text.contains("chunk #4") {
+            3
+        } else {
+            4
+        };
+        let payload = self.payloads[idx].clone();
+
+        Ok(AgentCompletion {
+            text: payload.to_string(),
+            structured_output: Some(payload),
+            interactive_ui_blocks: Vec::new(),
+        })
+    }
+}
+
 #[tokio::test]
 async fn merges_chunk_splits_applies_toc_titles_builds_depth_tree_and_expands_chapter_scope() {
     let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
@@ -67,176 +99,154 @@ async fn merges_chunk_splits_applies_toc_titles_builds_depth_tree_and_expands_ch
     let pool = init_db(&db_url).await.unwrap();
     let user = ensure_default_user(&pool).await.unwrap();
     let temp = tempfile::tempdir().unwrap();
+    let skills_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills");
+
+    let md_source = [
+        "# Chunk 1\nTable of contents front matter block with sufficient byte length to remain a separate markdown chunk during splitting.",
+        "# Chunk 2\nChapter 10 introduction and Torque section start block with sufficient byte length to remain a separate markdown chunk.",
+        "# Chunk 3\nTorque continuation and Calculation of Moments of Inertia block with sufficient byte length to remain a separate chunk.",
+        "# Chunk 4\nParallel axis theorem and end-of-chapter continuation fragment block with sufficient byte length to remain separate.",
+        "# Chunk 5\nAppendix B, Index, and Chapter 10 answer key block with sufficient byte length to remain a separate markdown chunk.",
+    ]
+    .join("\n\n");
 
     let book = register_uploaded_textbook(
         &pool,
         temp.path(),
         user.id,
         "대학물리학 테스트",
-        "physics.pdf",
-        b"%PDF-1.7",
+        "physics.md",
+        md_source.as_bytes(),
     )
     .await
     .unwrap();
 
-    let fake_chunks = vec![
-        (
-            0,
-            12,
-            16,
-            json!({
-                "sections": [
-                    {
-                        "section_kind": "front_matter",
-                        "chapter_label": "차례",
-                        "title": "차례: PART 1 역학",
-                        "start_page": 12,
-                        "end_page": 16,
-                        "content_markdown": "### Chapter 10 고정축에 대한 강체의 회전 (223)\n- 10.4 토크 231\n- 10.6 관성 모멘트 계산 238"
-                    }
-                ],
-                "problems": []
-            }),
-        ),
-        (
-            1,
-            240,
-            248,
-            json!({
-                "sections": [
-                    {
-                        "chapter_label": "10",
-                        "title": "Rotation of a Rigid Object About a Fixed Axis",
-                        "start_page": 240,
-                        "end_page": 240,
-                        "content_markdown": "10장 도입부"
-                    },
-                    {
-                        "chapter_label": "10",
-                        "title": "Rotation of a Rigid Object About a Fixed Axis (conclusion of chapter introduction)",
-                        "start_page": 241,
-                        "end_page": 241,
-                        "content_markdown": "도입부 계속"
-                    },
-                    {
-                        "chapter_label": "10.4",
-                        "title": "Torque",
-                        "start_page": 248,
-                        "end_page": 248,
-                        "content_markdown": "토크 정의 $\\tau = r F \\sin\\phi$"
-                    }
-                ],
-                "problems": []
-            }),
-        ),
-        (
-            2,
-            249,
-            258,
-            json!({
-                "sections": [
-                    {
-                        "chapter_label": "10.4",
-                        "title": "Torque (continued)",
-                        "start_page": 249,
-                        "end_page": 250,
-                        "content_markdown": "토크 예제 풀이"
-                    },
-                    {
-                        "chapter_label": "10.6",
-                        "title": "Calculation of Moments of Inertia",
-                        "start_page": 255,
-                        "end_page": 256,
-                        "content_markdown": "관성 모멘트 적분식 $I = \\int r^2 dm$"
-                    }
-                ],
-                "problems": [
-                    {
-                        "problem_type": "derivation",
-                        "difficulty": "medium",
-                        "prompt_markdown": "막대의 관성 모멘트를 유도하시오.",
-                        "choices": [],
-                        "reference_solution_markdown": "$\\frac{1}{12}ML^2$",
-                        "grading_rubric_markdown": "100",
-                        "concept_tags": ["moment-of-inertia"]
-                    }
-                ]
-            }),
-        ),
-        (
-            3,
-            257,
-            273,
-            json!({
-                "sections": [
-                    {
-                        "chapter_label": "10.6",
-                        "title": "관성 모멘트 계산",
-                        "start_page": 257,
-                        "end_page": 258,
-                        "content_markdown": "평행축 정리 $I = I_{CM} + MD^2$"
-                    },
-                    {
-                        "chapter_label": "10",
-                        "title": "Rotation of a Rigid Object About a Fixed Axis: End-of-Chapter Problem 27 (continuation fragment)",
-                        "start_page": 273,
-                        "end_page": 273,
-                        "content_markdown": "연습문제 끝부분"
-                    }
-                ],
-                "problems": []
-            }),
-        ),
-        (
-            4,
-            1160,
-            1162,
-            json!({
-                "sections": [
-                    {
-                        "chapter_label": "B.1",
-                        "title": "Scientific Notation",
-                        "start_page": 1129,
-                        "end_page": 1130,
-                        "content_markdown": "부록 B.1"
-                    },
-                    {
-                        "chapter_label": "Index",
-                        "title": "찾아보기 Index",
-                        "start_page": 1190,
-                        "end_page": 1196,
-                        "content_markdown": "색인"
-                    },
-                    {
-                        "chapter_label": "Chapter 10",
-                        "title": "퀴즈 및 연습문제 해답 (Answers to Quick Quizzes and Exercises)",
-                        "start_page": 1160,
-                        "end_page": 1162,
-                        "content_markdown": "10장 정답 모음"
-                    }
-                ],
-                "problems": []
-            }),
-        ),
+    let chunk_payloads = vec![
+        json!({
+            "sections": [
+                {
+                    "section_kind": "front_matter",
+                    "chapter_label": "차례",
+                    "title": "차례: PART 1 역학",
+                    "start_page": 12,
+                    "end_page": 16,
+                    "content_markdown": "### Chapter 10 고정축에 대한 강체의 회전 (223)\n- 10.4 토크 231\n- 10.6 관성 모멘트 계산 238"
+                }
+            ],
+            "problems": []
+        }),
+        json!({
+            "sections": [
+                {
+                    "chapter_label": "10",
+                    "title": "Rotation of a Rigid Object About a Fixed Axis",
+                    "start_page": 240,
+                    "end_page": 240,
+                    "content_markdown": "10장 도입부"
+                },
+                {
+                    "chapter_label": "10",
+                    "title": "Rotation of a Rigid Object About a Fixed Axis (conclusion of chapter introduction)",
+                    "start_page": 241,
+                    "end_page": 241,
+                    "content_markdown": "도입부 계속"
+                },
+                {
+                    "chapter_label": "10.4",
+                    "title": "Torque",
+                    "start_page": 248,
+                    "end_page": 248,
+                    "content_markdown": "토크 정의 $\\tau = r F \\sin\\phi$"
+                }
+            ],
+            "problems": []
+        }),
+        json!({
+            "sections": [
+                {
+                    "chapter_label": "10.4",
+                    "title": "Torque (continued)",
+                    "start_page": 249,
+                    "end_page": 250,
+                    "content_markdown": "토크 예제 풀이"
+                },
+                {
+                    "chapter_label": "10.6",
+                    "title": "Calculation of Moments of Inertia",
+                    "start_page": 255,
+                    "end_page": 256,
+                    "content_markdown": "관성 모멘트 적분식 $I = \\int r^2 dm$"
+                }
+            ],
+            "problems": [
+                {
+                    "problem_type": "derivation",
+                    "difficulty": "medium",
+                    "prompt_markdown": "막대의 관성 모멘트를 유도하시오.",
+                    "choices": [],
+                    "reference_solution_markdown": "$\\frac{1}{12}ML^2$",
+                    "grading_rubric_markdown": "100",
+                    "concept_tags": ["moment-of-inertia"]
+                }
+            ]
+        }),
+        json!({
+            "sections": [
+                {
+                    "chapter_label": "10.6",
+                    "title": "관성 모멘트 계산",
+                    "start_page": 257,
+                    "end_page": 258,
+                    "content_markdown": "평행축 정리 $I = I_{CM} + MD^2$"
+                },
+                {
+                    "chapter_label": "10",
+                    "title": "Rotation of a Rigid Object About a Fixed Axis: End-of-Chapter Problem 27 (continuation fragment)",
+                    "start_page": 273,
+                    "end_page": 273,
+                    "content_markdown": "연습문제 끝부분"
+                }
+            ],
+            "problems": []
+        }),
+        json!({
+            "sections": [
+                {
+                    "chapter_label": "B.1",
+                    "title": "Scientific Notation",
+                    "start_page": 1129,
+                    "end_page": 1130,
+                    "content_markdown": "부록 B.1"
+                },
+                {
+                    "chapter_label": "Index",
+                    "title": "찾아보기 Index",
+                    "start_page": 1190,
+                    "end_page": 1196,
+                    "content_markdown": "색인"
+                },
+                {
+                    "chapter_label": "Chapter 10",
+                    "title": "퀴즈 및 연습문제 해답 (Answers to Quick Quizzes and Exercises)",
+                    "start_page": 1160,
+                    "end_page": 1162,
+                    "content_markdown": "10장 정답 모음"
+                }
+            ],
+            "problems": []
+        }),
     ];
 
-    for (idx, sp, ep, payload) in fake_chunks {
-        sqlx::query(
-            "INSERT INTO textbook_chunk_results (textbook_id, chunk_index, start_page, end_page, payload_json) VALUES ($1, $2, $3, $4, $5)",
-        )
-        .bind(book.id)
-        .bind(idx)
-        .bind(sp)
-        .bind(ep)
-        .bind(payload)
-        .execute(&pool)
+    let extractor_rt: Arc<dyn AgentRuntime> = Arc::new(FiveChunkTocExtractorRuntime {
+        payloads: chunk_payloads,
+    });
+    extract_textbook_parallel(&pool, temp.path(), &skills_dir, extractor_rt, book.id, 2)
         .await
-        .unwrap();
-    }
+        .expect("extract textbook chunks and consolidate sections");
 
-    let sections = reconsolidate_textbook_from_checkpoints(&pool, temp.path(), book.id)
+    let sections = list_textbook_sections(&pool, book.id)
         .await
-        .expect("reconsolidate sections");
+        .expect("list consolidated sections");
 
     let content_sections: Vec<_> = sections
         .iter()
@@ -288,7 +298,6 @@ async fn merges_chunk_splits_applies_toc_titles_builds_depth_tree_and_expands_ch
         .collect();
     assert_eq!(answer_keys.len(), 1);
 
-    let skills_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills");
     let scope = create_exam_scope(
         &pool,
         user.id,

@@ -22,6 +22,8 @@ import type {
   UserSettings,
 } from "./types";
 
+export type UploadProgress = { loaded: number; total: number; percent: number };
+
 async function requestJson<T>(
   input: string,
   init: RequestInit | undefined,
@@ -457,12 +459,49 @@ export const api = {
       Array.isArray(raw) ? raw.map(decodeTextbook) : []
     );
   },
-  uploadTextbook(title: string, file: File): Promise<TextbookRecord> {
+  uploadTextbook(
+    title: string,
+    file: File,
+    onProgress?: (progress: UploadProgress) => void
+  ): Promise<TextbookRecord> {
     const form = new FormData();
     form.append("title", title);
     form.append("file", file);
 
-    return requestJson("/api/textbooks", { method: "POST", body: form }, decodeTextbook);
+    return new Promise<TextbookRecord>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/textbooks");
+      xhr.upload.addEventListener("progress", (event: ProgressEvent) => {
+        if (onProgress === undefined || !event.lengthComputable || event.total <= 0) {
+          return;
+        }
+        onProgress({
+          loaded: event.loaded,
+          total: event.total,
+          percent: Math.min(100, Math.round((event.loaded / event.total) * 100)),
+        });
+      });
+      xhr.addEventListener("load", () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error(`API ${xhr.status}: ${xhr.responseText}`));
+
+          return;
+        }
+        try {
+          const parsed: unknown = JSON.parse(xhr.responseText);
+          resolve(decodeTextbook(parsed));
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error("Invalid textbook response"));
+        }
+      });
+      xhr.addEventListener("error", () => {
+        reject(new Error("Network error while uploading textbook"));
+      });
+      xhr.addEventListener("abort", () => {
+        reject(new Error("Textbook upload was aborted"));
+      });
+      xhr.send(form);
+    });
   },
   getTextbookDetail(id: string): Promise<TextbookDetail> {
     return requestJson(`/api/textbooks/${id}`, undefined, (raw) => {

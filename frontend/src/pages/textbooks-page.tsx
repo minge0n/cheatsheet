@@ -44,7 +44,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Progress } from "../components/ui/progress";
 import { Separator } from "../components/ui/separator";
-import { api } from "../lib/api";
+import { api, type UploadProgress } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import { type TranslationKey, t } from "../lib/i18n";
 import { createSectionHierarchy } from "../lib/section-tree";
@@ -67,6 +67,10 @@ const STATUS: Record<
 };
 
 const FULL_MARKDOWN_TAB = "extracted-markdown";
+
+const MEGABYTE = 1024 * 1024;
+
+type UploadTransfer = UploadProgress & { bytesPerSecond: number | null };
 
 function parseProgress(raw: unknown): ProgressUpdate | null {
   if (typeof raw !== "object" || raw === null) {
@@ -131,6 +135,10 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatMegabytes(bytes: number): string {
+  return `${(bytes / MEGABYTE).toFixed(1)} MB`;
+}
+
 function isAcceptedTextbookFile(candidate: File): boolean {
   const lower = candidate.name.toLowerCase();
   if (
@@ -159,6 +167,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
   const [fileInputKey, setFileInputKey] = useState(0);
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadTransfer, setUploadTransfer] = useState<UploadTransfer | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [pageDragActive, setPageDragActive] = useState(false);
   const [detail, setDetail] = useState<TextbookDetail | null>(null);
@@ -236,9 +245,17 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
     }
     const finalTitle = title.trim().length > 0 ? title.trim() : file.name.replace(/\.[^.]+$/, "");
     setUploading(true);
+    setUploadTransfer({ loaded: 0, total: file.size, percent: 0, bytesPerSecond: null });
     setError(null);
+    const startedAt = performance.now();
     try {
-      const created = await api.uploadTextbook(finalTitle, file);
+      const created = await api.uploadTextbook(finalTitle, file, (progress) => {
+        const elapsedSeconds = (performance.now() - startedAt) / 1000;
+        setUploadTransfer({
+          ...progress,
+          bytesPerSecond: elapsedSeconds > 0.3 ? progress.loaded / elapsedSeconds : null,
+        });
+      });
       setTextbooks((prev) => [created, ...prev.filter((tb) => tb.id !== created.id)]);
       setTitle("");
       setFile(null);
@@ -248,6 +265,7 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
       setError(errorMessage(err));
     } finally {
       setUploading(false);
+      setUploadTransfer(null);
     }
   }
 
@@ -494,6 +512,10 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
               )}
             </label>
 
+            {uploading && uploadTransfer !== null ? (
+              <UploadProgressPanel locale={locale} transfer={uploadTransfer} />
+            ) : null}
+
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${formId}-title`}>{t(locale, "textbookTitlePlaceholder")}</Label>
@@ -621,6 +643,48 @@ export function TextbooksPage({ locale }: { locale: UiLocale }): ReactElement {
   );
 }
 
+function UploadProgressPanel({
+  locale,
+  transfer,
+}: {
+  locale: UiLocale;
+  transfer: UploadTransfer;
+}): ReactElement {
+  const finalizing = transfer.percent >= 100;
+  const label = finalizing
+    ? t(locale, "uploadProgressFinalizing")
+    : t(locale, "uploadProgressSending");
+
+  return (
+    <div
+      data-testid="textbook-upload-progress"
+      aria-live="polite"
+      className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted/40 px-4 py-3.5"
+    >
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+          <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+          <span className="truncate">{label}</span>
+        </span>
+        {finalizing ? null : (
+          <span className="font-mono text-sm text-foreground tabular-nums">
+            {transfer.percent}%
+          </span>
+        )}
+      </div>
+      <Progress value={transfer.percent} aria-label={label} />
+      <div className="flex items-center justify-between gap-3 font-mono text-xs text-muted-foreground tabular-nums">
+        <span>
+          {formatMegabytes(transfer.loaded)} / {formatMegabytes(transfer.total)}
+        </span>
+        {transfer.bytesPerSecond === null || finalizing ? null : (
+          <span>{(transfer.bytesPerSecond / MEGABYTE).toFixed(1)} MB/s</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function SectionPdfBar({
   locale,
   textbookId,
@@ -666,6 +730,7 @@ function TextbookRow({
   const status = STATUS[textbook.extraction_status];
   const completed = textbook.extraction_status === "completed";
   const canReconsolidate = completed || textbook.total_chunks > 0;
+  const planning = textbook.total_chunks === 0;
   const percent =
     textbook.total_chunks > 0
       ? Math.round((textbook.completed_chunks / textbook.total_chunks) * 100)
@@ -711,13 +776,19 @@ function TextbookRow({
           </p>
           {isActive(textbook) ? (
             <div className="mt-1.5 flex max-w-md flex-col gap-1.5">
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>{t(locale, "extractingChunks")}</span>
-                <span className="font-mono tabular-nums">
-                  {textbook.completed_chunks}/{textbook.total_chunks}
-                </span>
-              </div>
-              <Progress value={percent} aria-label={t(locale, "extractingChunks")} />
+              {planning ? (
+                <p className="text-xs text-muted-foreground">{t(locale, "extractionPlanning")}</p>
+              ) : (
+                <>
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>{t(locale, "extractingChunks")}</span>
+                    <span className="font-mono tabular-nums">
+                      {textbook.completed_chunks}/{textbook.total_chunks} ({percent}%)
+                    </span>
+                  </div>
+                  <Progress value={percent} aria-label={t(locale, "extractingChunks")} />
+                </>
+              )}
             </div>
           ) : null}
           {textbook.error_message !== null ? (

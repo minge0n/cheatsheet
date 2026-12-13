@@ -235,6 +235,7 @@ pub async fn submit_problem_attempt_and_grade(
             json_schema: Some(grader_json_schema()),
             mcp_server_url: None,
             model: main_model,
+            effort: None,
             autocompact_tokens: autocompact,
         })
         .await?;

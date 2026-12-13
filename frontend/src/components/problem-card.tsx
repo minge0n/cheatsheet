@@ -200,6 +200,29 @@ export function ProblemCard({
     }
   }
 
+  const problemActions = embedded ? null : (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <TooltipIconButton
+        label={t(locale, "generateVariantProblem")}
+        size="icon-sm"
+        onClick={() => onSynthesizeVariant(problem)}
+        className="text-muted-foreground hover:text-foreground"
+      >
+        <Shuffle aria-hidden="true" className="size-3.5" />
+      </TooltipIconButton>
+      {onAskAboutProblem === undefined ? null : (
+        <TooltipIconButton
+          label={t(locale, "askInChat")}
+          size="icon-sm"
+          onClick={() => onAskAboutProblem(problem)}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <MessageSquareQuote aria-hidden="true" className="size-3.5" />
+        </TooltipIconButton>
+      )}
+    </div>
+  );
+
   return (
     <Card
       data-problem-id={problem.id}
@@ -209,44 +232,19 @@ export function ProblemCard({
       )}
     >
       <div className={cn("flex flex-col gap-4", embedded ? "p-0" : "p-4 sm:p-6")}>
-        {embedded ? null : (
-          <div className="flex items-center gap-2">
-            {problem.is_recommended ? (
-              <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                <Star
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 fill-foreground text-foreground"
-                />
-                <span className="font-medium text-foreground">{t(locale, "recommendedBadge")}</span>
-                {problem.recommendation_reason !== null &&
-                problem.recommendation_reason.trim().length > 0 ? (
-                  <span className="truncate">· {problem.recommendation_reason}</span>
-                ) : null}
-              </p>
+        {!embedded && problem.is_recommended ? (
+          <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <Star
+              aria-hidden="true"
+              className="size-3.5 shrink-0 fill-foreground text-foreground"
+            />
+            <span className="font-medium text-foreground">{t(locale, "recommendedBadge")}</span>
+            {problem.recommendation_reason !== null &&
+            problem.recommendation_reason.trim().length > 0 ? (
+              <span className="truncate">· {problem.recommendation_reason}</span>
             ) : null}
-
-            <div className="ml-auto flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover/prob:opacity-100 md:focus-within:opacity-100">
-              <TooltipIconButton
-                label={t(locale, "generateVariantProblem")}
-                size="icon-sm"
-                onClick={() => onSynthesizeVariant(problem)}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <Shuffle aria-hidden="true" className="size-3.5" />
-              </TooltipIconButton>
-              {onAskAboutProblem === undefined ? null : (
-                <TooltipIconButton
-                  label={t(locale, "askInChat")}
-                  size="icon-sm"
-                  onClick={() => onAskAboutProblem(problem)}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <MessageSquareQuote aria-hidden="true" className="size-3.5" />
-                </TooltipIconButton>
-              )}
-            </div>
-          </div>
-        )}
+          </p>
+        ) : null}
 
         {embedded ? null : <MathMarkdown markdown={problem.prompt_markdown} />}
 
@@ -394,6 +392,7 @@ export function ProblemCard({
                   </span>
 
                   <div className="ml-auto flex items-center gap-1.5">
+                    {problemActions}
                     {!submitting ? (
                       <Button
                         type="button"
@@ -432,6 +431,8 @@ export function ProblemCard({
                   {t(locale, "writeAnswer")}
                 </Button>
 
+                <span className="text-xs text-muted-foreground">{t(locale, "orConjunction")}</span>
+
                 <label
                   htmlFor={inputId}
                   className={cn(
@@ -454,16 +455,21 @@ export function ProblemCard({
                   <span>{t(locale, "takePhoto")}</span>
                 </label>
 
-                {hasChoices && selectedChoice !== null ? (
-                  <Button type="submit" size="sm" disabled={!canSubmit} className="ml-auto h-8">
-                    {submitting ? (
-                      <Loader2 className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Send aria-hidden="true" />
-                    )}
-                    {submitting ? t(locale, "gradingInProgress") : t(locale, "submitForAiGrading")}
-                  </Button>
-                ) : null}
+                <div className="ml-auto flex items-center gap-1.5">
+                  {problemActions}
+                  {hasChoices && selectedChoice !== null ? (
+                    <Button type="submit" size="sm" disabled={!canSubmit} className="h-8">
+                      {submitting ? (
+                        <Loader2 className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Send aria-hidden="true" />
+                      )}
+                      {submitting
+                        ? t(locale, "gradingInProgress")
+                        : t(locale, "submitForAiGrading")}
+                    </Button>
+                  ) : null}
+                </div>
               </>
             )}
           </section>

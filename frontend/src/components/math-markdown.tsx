@@ -178,7 +178,8 @@ function convertDomSvgNode(node: Node, keyPrefix: string, isRoot: boolean): Reac
 
 function renderSanitizedSvgDiagram(rawSource: string): ReactElement | null {
   const trimmed = rawSource.trim();
-  if (!trimmed.toLowerCase().includes("<svg")) {
+  const lowered = trimmed.toLowerCase();
+  if (!lowered.includes("<svg") || !lowered.includes("</svg>")) {
     return null;
   }
   const parser = new DOMParser();

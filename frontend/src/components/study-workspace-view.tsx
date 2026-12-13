@@ -1,35 +1,48 @@
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsUpDown,
   CircleAlert,
   History,
   Loader2,
   MessageSquarePlus,
   MessageSquareQuote,
-  MoreHorizontal,
-  NotebookPen,
+  PanelLeft,
   PanelRightClose,
   PanelRightOpen,
   Quote,
-  RefreshCw,
   Send,
   X,
 } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
+  type PointerEventHandler,
   type ReactElement,
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { t } from "../lib/i18n";
+import {
+  CHAT_EFFORT_OPTIONS,
+  CHAT_EFFORT_STORAGE_KEY,
+  CHAT_MODEL_OPTIONS,
+  CHAT_MODEL_STORAGE_KEY,
+  CHAT_WIDTH_STEP,
+  CHAT_WIDTH_STORAGE_KEY,
+  clampChatWidth,
+  DEFAULT_CHAT_WIDTH,
+  MAX_CHAT_WIDTH,
+  MIN_CHAT_WIDTH,
+  parseChatModel,
+  parseEffortLevel,
+  readStoredChatWidth,
+} from "../lib/chat-preferences";
+import { type TranslationKey, t, toolStatusLabel } from "../lib/i18n";
+import { readStoredValue, writeStoredValue } from "../lib/local-storage";
 import type { ResolvedTheme } from "../lib/open-intelligent-ui-sandbox";
 import {
   type InteractiveUiPayload,
@@ -38,24 +51,28 @@ import {
 } from "../lib/study-content-parser";
 import type {
   ChatMessageRecord,
+  ChatSendOptions,
   ChatSessionRecord,
+  EffortLevel,
   ExamScopeRecord,
+  ModelChoice,
   ProblemWithAttempts,
   SelectionContext,
   StudyUnitView,
+  ThemePreference,
   UiLocale,
 } from "../lib/types";
 import { cn } from "../lib/utils";
 import { GenerativeSandbox } from "./generative-sandbox";
 import { MathMarkdown } from "./math-markdown";
 import { ProblemCard } from "./problem-card";
+import { ScopeSidebar, ScopeSidebarDrawer } from "./scope-sidebar";
 import { TooltipIconButton } from "./tooltip-icon-button";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -78,11 +95,17 @@ export type StudyWorkspaceViewProps = {
   sessions: Array<ChatSessionRecord>;
   activeSessionId: string | null;
   messages: Array<ChatMessageRecord>;
+  streamingMessageId: string | null;
+  streamingTool: string | null;
   chatOpen: boolean;
   onChatOpenChange: (open: boolean) => void;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (title: string) => Promise<void>;
-  onSendMessage: (content: string, selection: SelectionContext | null) => Promise<void>;
+  onSendMessage: (
+    content: string,
+    selection: SelectionContext | null,
+    options: ChatSendOptions
+  ) => Promise<void>;
   onSwitchRevision: (unitId: string, revisionNumber: number) => Promise<void>;
   onSubmitProblemAttempt: (params: {
     problemId: string;
@@ -92,9 +115,17 @@ export type StudyWorkspaceViewProps = {
   onOpenSynthesizeModal: (problem: ProblemWithAttempts) => void;
   onOpenExamScratchpad: () => void;
   onRegenerateScope?: () => void;
+  onOpenUserMemory?: () => void;
+  theme?: ThemePreference;
+  onChangePreferences?: (nextLocale: UiLocale, nextTheme: ThemePreference) => void;
 };
 
 type ProblemFilter = "all" | "recommended";
+
+const PROBLEM_FILTER_OPTIONS: Array<{ value: ProblemFilter; key: TranslationKey }> = [
+  { value: "all", key: "allProblems" },
+  { value: "recommended", key: "recommendedOnly" },
+];
 
 function parseProblemFilter(value: string): ProblemFilter {
   return value === "recommended" ? "recommended" : "all";
@@ -143,6 +174,8 @@ export function StudyWorkspaceView({
   sessions,
   activeSessionId,
   messages,
+  streamingMessageId,
+  streamingTool,
   chatOpen,
   onChatOpenChange,
   onSelectSession,
@@ -153,6 +186,9 @@ export function StudyWorkspaceView({
   onOpenSynthesizeModal,
   onOpenExamScratchpad,
   onRegenerateScope,
+  onOpenUserMemory,
+  theme,
+  onChangePreferences,
 }: StudyWorkspaceViewProps): ReactElement {
   const sortedUnits = useMemo(
     () => [...units].sort((a, b) => a.unit_index - b.unit_index),
@@ -166,6 +202,13 @@ export function StudyWorkspaceView({
   const [pendingQuote, setPendingQuote] = useState<SelectionContext | null>(null);
   const [focusComposerTick, setFocusComposerTick] = useState(0);
   const [practicePage, setPracticePage] = useState(1);
+  const [scopeDrawerOpen, setScopeDrawerOpen] = useState(false);
+  const [chatModel, setChatModel] = useState<ModelChoice>(() =>
+    parseChatModel(readStoredValue(CHAT_MODEL_STORAGE_KEY))
+  );
+  const [chatEffort, setChatEffort] = useState<EffortLevel>(() =>
+    parseEffortLevel(readStoredValue(CHAT_EFFORT_STORAGE_KEY))
+  );
   const leftPaneRef = useRef<HTMLDivElement>(null);
   const practiceHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -341,9 +384,25 @@ export function StudyWorkspaceView({
     }
   }
 
+  function handleChatModelChange(value: string): void {
+    const next = parseChatModel(value);
+    writeStoredValue(CHAT_MODEL_STORAGE_KEY, next);
+    setChatModel(next);
+  }
+
+  function handleChatEffortChange(value: string): void {
+    const next = parseEffortLevel(value);
+    writeStoredValue(CHAT_EFFORT_STORAGE_KEY, next);
+    setChatEffort(next);
+  }
+
+  function sendWithChatOptions(content: string, selection: SelectionContext | null): Promise<void> {
+    return onSendMessage(content, selection, { model: chatModel, effort: chatEffort });
+  }
+
   function handleSandboxPrompt(text: string): void {
     onChatOpenChange(true);
-    void onSendMessage(text, null);
+    void sendWithChatOptions(text, null);
   }
 
   function renderProblem(problem: ProblemWithAttempts): ReactNode {
@@ -407,136 +466,78 @@ export function StudyWorkspaceView({
 
   return (
     <div className="relative flex h-full min-h-0">
+      <ScopeSidebar
+        locale={locale}
+        scope={scope}
+        units={sortedUnits}
+        activeUnitId={activeUnit === null ? null : activeUnit.id}
+        onSelectUnit={handleSelectUnit}
+        onOpenExamScratchpad={onOpenExamScratchpad}
+        onOpenUserMemory={onOpenUserMemory}
+        onRegenerateScope={onRegenerateScope}
+        theme={theme}
+        onChangePreferences={onChangePreferences}
+      />
+      <ScopeSidebarDrawer
+        open={scopeDrawerOpen}
+        onOpenChange={setScopeDrawerOpen}
+        locale={locale}
+        scope={scope}
+        units={sortedUnits}
+        activeUnitId={activeUnit === null ? null : activeUnit.id}
+        onSelectUnit={handleSelectUnit}
+        onOpenExamScratchpad={onOpenExamScratchpad}
+        onOpenUserMemory={onOpenUserMemory}
+        onRegenerateScope={onRegenerateScope}
+        theme={theme}
+        onChangePreferences={onChangePreferences}
+      />
       <section className="relative flex min-w-0 flex-1 flex-col bg-background">
-        <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-background/85 px-3 backdrop-blur sm:px-4">
-          <h1
-            className={cn(
-              "truncate text-sm",
-              activeUnit !== null
-                ? "hidden max-w-[20ch] text-muted-foreground lg:inline"
-                : "font-semibold text-foreground"
-            )}
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/85 px-3 backdrop-blur sm:px-4">
+          <TooltipIconButton
+            label={t(locale, "openScopeNavigation")}
+            size="icon-sm"
+            onClick={() => setScopeDrawerOpen(true)}
+            className="md:hidden"
           >
-            {scope.title}
+            <PanelLeft aria-hidden="true" className="size-4" />
+          </TooltipIconButton>
+
+          <h1 className="flex min-w-0 items-baseline gap-2 text-sm font-medium text-foreground">
+            {activeUnit !== null ? (
+              <>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {String(activeUnit.unit_index + 1).padStart(2, "0")}
+                </span>
+                <span className="truncate">{activeUnit.title}</span>
+              </>
+            ) : (
+              <span className="truncate">{scope.title}</span>
+            )}
           </h1>
 
-          {activeUnit !== null ? (
-            <>
-              <span aria-hidden="true" className="hidden text-muted-foreground/40 lg:inline">
-                /
-              </span>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={t(locale, "unitsLabel")}
-                    className="h-8 max-w-[min(42ch,56vw)] justify-start gap-1.5 px-2 text-sm font-medium"
-                  >
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {activeUnit.unit_index + 1}
-                    </span>
-                    <span className="truncate">{activeUnit.title}</span>
-                    <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="max-h-[60vh] w-80 overflow-y-auto">
-                  <DropdownMenuLabel>{t(locale, "unitsLabel")}</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuRadioGroup value={activeUnit.id} onValueChange={handleSelectUnit}>
-                    {sortedUnits.map((unit) => (
-                      <DropdownMenuRadioItem key={unit.id} value={unit.id} className="gap-2 py-1.5">
-                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                          {unit.unit_index + 1}
-                        </span>
-                        <span className="line-clamp-2 text-[13px]">{unit.title}</span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              {sortedUnits.length > 1 ? (
-                <div className="hidden items-center sm:flex">
-                  <TooltipIconButton
-                    label={t(locale, "previousUnit")}
-                    size="icon-sm"
-                    disabled={prevUnit === null}
-                    onClick={() => {
-                      if (prevUnit !== null) {
-                        handleSelectUnit(prevUnit.id);
-                      }
-                    }}
-                  >
-                    <ChevronLeft aria-hidden="true" className="size-4" />
-                  </TooltipIconButton>
-                  <TooltipIconButton
-                    label={t(locale, "nextUnit")}
-                    size="icon-sm"
-                    disabled={nextUnit === null}
-                    onClick={() => {
-                      if (nextUnit !== null) {
-                        handleSelectUnit(nextUnit.id);
-                      }
-                    }}
-                  >
-                    <ChevronRight aria-hidden="true" className="size-4" />
-                  </TooltipIconButton>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-
-          {filter === "recommended" ? (
-            <button
-              type="button"
-              onClick={() => setFilter("all")}
-              className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-muted px-2.5 text-xs text-foreground hover:bg-muted/80"
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            <fieldset
+              aria-label={t(locale, "problemFilterLabel")}
+              className="inline-flex h-7 items-center rounded-full border border-border p-0.5"
             >
-              <span>{t(locale, "recommendedOnly")}</span>
-              <X className="size-3 text-muted-foreground" aria-hidden="true" />
-            </button>
-          ) : null}
-
-          <div className="ml-auto flex items-center gap-0.5">
-            <TooltipIconButton
-              label={t(locale, "examMemory")}
-              size="icon-sm"
-              onClick={onOpenExamScratchpad}
-            >
-              <NotebookPen aria-hidden="true" className="size-4" />
-            </TooltipIconButton>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={t(locale, "moreActions")}>
-                  <MoreHorizontal aria-hidden="true" className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuLabel>{t(locale, "problemFilterLabel")}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={filter} onValueChange={handleFilterChange}>
-                  <DropdownMenuRadioItem value="all">
-                    {t(locale, "allProblems")}
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="recommended">
-                    {t(locale, "recommendedOnly")}
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                {onRegenerateScope !== undefined ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      disabled={scope.generation_status === "generating"}
-                      onSelect={onRegenerateScope}
-                    >
-                      <RefreshCw aria-hidden="true" />
-                      {t(locale, "regenerateScope")}
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
+              {PROBLEM_FILTER_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={filter === option.value}
+                  onClick={() => handleFilterChange(option.value)}
+                  className={cn(
+                    "h-full cursor-pointer rounded-full px-2.5 text-xs whitespace-nowrap transition-colors",
+                    filter === option.value
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {t(locale, option.key)}
+                </button>
+              ))}
+            </fieldset>
 
             {!chatOpen ? (
               <TooltipIconButton
@@ -552,43 +553,22 @@ export function StudyWorkspaceView({
         </header>
 
         {scope.generation_status === "generating" ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex shrink-0 flex-col gap-1.5 border-b border-border bg-sidebar/75 px-4 py-2 text-xs"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <Loader2
-                  className="size-3.5 animate-spin text-muted-foreground"
-                  aria-hidden="true"
-                />
-                {t(locale, "generatingUnitsProgress")}
-              </span>
-              {scope.total_units !== undefined && scope.total_units > 0 ? (
-                <span className="font-mono text-muted-foreground tabular-nums">
-                  {scope.completed_units === undefined ? 0 : scope.completed_units} /{" "}
-                  {scope.total_units} {t(locale, "unitsCountSuffix")}
-                </span>
-              ) : null}
-            </div>
-            <Progress
-              value={
-                scope.total_units !== undefined && scope.total_units > 0
-                  ? Math.min(
-                      100,
-                      Math.round(
-                        ((scope.completed_units === undefined ? 0 : scope.completed_units) /
-                          scope.total_units) *
-                          100
-                      )
+          <Progress
+            value={
+              scope.total_units !== undefined && scope.total_units > 0
+                ? Math.min(
+                    100,
+                    Math.round(
+                      ((scope.completed_units === undefined ? 0 : scope.completed_units) /
+                        scope.total_units) *
+                        100
                     )
-                  : 12
-              }
-              aria-label={t(locale, "generatingUnitsProgress")}
-              className="h-1"
-            />
-          </div>
+                  )
+                : 12
+            }
+            aria-label={t(locale, "generatingUnitsProgress")}
+            className="h-0.5 shrink-0 rounded-none md:hidden"
+          />
         ) : null}
 
         <ScrollArea
@@ -798,16 +778,19 @@ export function StudyWorkspaceView({
           sessions={sessions}
           activeSessionId={activeSessionId}
           messages={messages}
+          streamingMessageId={streamingMessageId}
+          streamingTool={streamingTool}
           pendingQuote={pendingQuote}
           onClearQuote={() => setPendingQuote(null)}
           focusTick={focusComposerTick}
           onCollapse={() => onChatOpenChange(false)}
           onSelectSession={onSelectSession}
           onCreateSession={onCreateSession}
-          onSendMessage={async (content, selection) => {
-            await onSendMessage(content, selection);
-            setPendingQuote(null);
-          }}
+          chatModel={chatModel}
+          chatEffort={chatEffort}
+          onChatModelChange={handleChatModelChange}
+          onChatEffortChange={handleChatEffortChange}
+          onSendMessage={sendWithChatOptions}
         />
       ) : null}
     </div>
@@ -820,14 +803,99 @@ type ChatPanelProps = {
   sessions: Array<ChatSessionRecord>;
   activeSessionId: string | null;
   messages: Array<ChatMessageRecord>;
+  streamingMessageId: string | null;
+  streamingTool: string | null;
   pendingQuote: SelectionContext | null;
   onClearQuote: () => void;
   focusTick: number;
   onCollapse: () => void;
   onSelectSession: (sessionId: string) => void;
   onCreateSession: (title: string) => Promise<void>;
+  chatModel: ModelChoice;
+  chatEffort: EffortLevel;
+  onChatModelChange: (value: string) => void;
+  onChatEffortChange: (value: string) => void;
   onSendMessage: (content: string, selection: SelectionContext | null) => Promise<void>;
 };
+
+const CHAT_MODEL_LABELS: Record<Exclude<ModelChoice, "default">, string> = {
+  opus: "Opus",
+  sonnet: "Sonnet",
+  haiku: "Haiku",
+};
+
+function chatModelLabel(locale: UiLocale, model: ModelChoice): string {
+  return model === "default" ? t(locale, "chatModelCliDefault") : CHAT_MODEL_LABELS[model];
+}
+
+const COMPOSER_PILL =
+  "h-7 w-auto gap-1 rounded-full border-border/70 bg-transparent px-2.5 text-xs text-muted-foreground shadow-none hover:bg-foreground/[0.04] hover:text-foreground sm:h-7 sm:text-xs [&_svg]:size-3";
+
+function useResizableChatWidth(): {
+  width: number;
+  dragging: boolean;
+  startDrag: PointerEventHandler<HTMLDivElement>;
+  nudge: (delta: number) => void;
+  reset: () => void;
+} {
+  const [width, setWidth] = useState(readStoredChatWidth);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    writeStoredValue(CHAT_WIDTH_STORAGE_KEY, String(width));
+  }, [width]);
+
+  useEffect(() => {
+    if (!dragging) {
+      return;
+    }
+    document.body.classList.add("cursor-col-resize", "select-none");
+
+    return () => {
+      document.body.classList.remove("cursor-col-resize", "select-none");
+    };
+  }, [dragging]);
+
+  const startDrag: PointerEventHandler<HTMLDivElement> = (event) => {
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startWidth = width;
+    if (typeof handle.setPointerCapture === "function") {
+      handle.setPointerCapture(pointerId);
+    }
+    setDragging(true);
+
+    function handleMove(moveEvent: PointerEvent): void {
+      if (Number.isFinite(moveEvent.clientX)) {
+        setWidth(clampChatWidth(startWidth + startX - moveEvent.clientX));
+      }
+    }
+
+    function handleUp(): void {
+      setDragging(false);
+      if (handle.hasPointerCapture(pointerId)) {
+        handle.releasePointerCapture(pointerId);
+      }
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
+    }
+
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
+  };
+
+  return {
+    width,
+    dragging,
+    startDrag,
+    nudge: (delta) => setWidth((current) => clampChatWidth(current + delta)),
+    reset: () => setWidth(clampChatWidth(DEFAULT_CHAT_WIDTH)),
+  };
+}
 
 function ChatPanel({
   locale,
@@ -835,14 +903,22 @@ function ChatPanel({
   sessions,
   activeSessionId,
   messages,
+  streamingMessageId,
+  streamingTool,
   pendingQuote,
   onClearQuote,
   focusTick,
   onCollapse,
   onSelectSession,
   onCreateSession,
+  chatModel,
+  chatEffort,
+  onChatModelChange,
+  onChatEffortChange,
   onSendMessage,
 }: ChatPanelProps): ReactElement {
+  const resize = useResizableChatWidth();
+  const panelRef = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -851,11 +927,33 @@ function ChatPanel({
   const listRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
-  const scrollTrigger = messages.length + (sending ? 1 : 0);
+  const streamingMessage =
+    streamingMessageId === null
+      ? undefined
+      : messages.find((message) => message.id === streamingMessageId);
+  const awaitingFirstOutput =
+    streamingMessage !== undefined &&
+    streamingMessage.content_markdown.length === 0 &&
+    streamingMessage.interactive_ui_json === null;
+  const streamStatus =
+    streamingTool !== null
+      ? toolStatusLabel(locale, streamingTool)
+      : awaitingFirstOutput || (sending && streamingMessage === undefined)
+        ? t(locale, "aiThinking")
+        : null;
+  const lastMessage = messages[messages.length - 1];
+  const scrollTrigger = [
+    messages.length,
+    lastMessage === undefined ? 0 : lastMessage.content_markdown.length,
+    lastMessage === undefined || lastMessage.interactive_ui_json === null
+      ? 0
+      : lastMessage.interactive_ui_json.length,
+    streamStatus === null ? "" : streamStatus,
+  ].join(":");
 
   useEffect(() => {
     const list = listRef.current;
-    if (scrollTrigger >= 0 && list !== null) {
+    if (scrollTrigger.length > 0 && list !== null) {
       list.scrollTop = list.scrollHeight;
     }
   }, [scrollTrigger]);
@@ -867,18 +965,41 @@ function ChatPanel({
     }
   }, [focusTick]);
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (panel !== null) {
+      panel.style.setProperty("--chat-width", `${resize.width}px`);
+    }
+  }, [resize.width]);
+
+  function handleResizeKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      resize.nudge(CHAT_WIDTH_STEP);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      resize.nudge(-CHAT_WIDTH_STEP);
+    }
+  }
+
   const canSend = !sending && (draft.trim().length > 0 || pendingQuote !== null);
 
   async function send(): Promise<void> {
     if (!canSend) {
       return;
     }
+    const text = draft.trim();
+    const quote = pendingQuote;
     setSending(true);
     setError(null);
+    setDraft("");
+    if (quote !== null) {
+      onClearQuote();
+    }
     try {
-      await onSendMessage(draft.trim(), pendingQuote);
-      setDraft("");
+      await onSendMessage(text, quote);
     } catch (err) {
+      setDraft(text);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSending(false);
@@ -908,7 +1029,33 @@ function ChatPanel({
   }
 
   return (
-    <aside className="flex w-[380px] shrink-0 flex-col border-l border-sidebar-border bg-sidebar xl:w-[420px] max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:w-full max-lg:max-w-[440px] max-lg:shadow-2xl max-lg:animate-[sheet-in_220ms_cubic-bezier(0.32,0.72,0,1)]">
+    <aside
+      ref={panelRef}
+      data-testid="chat-panel"
+      className="relative flex shrink-0 flex-col border-l border-sidebar-border bg-sidebar lg:w-[var(--chat-width)] max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-30 max-lg:w-full max-lg:max-w-[440px] max-lg:shadow-2xl max-lg:animate-[sheet-in_220ms_cubic-bezier(0.32,0.72,0,1)]"
+    >
+      {/* biome-ignore lint/a11y/useSemanticElements: focusable window splitter; <hr> cannot take focus or children */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t(locale, "resizeChatPanel")}
+        aria-valuemin={MIN_CHAT_WIDTH}
+        aria-valuemax={MAX_CHAT_WIDTH}
+        aria-valuenow={resize.width}
+        tabIndex={0}
+        onPointerDown={resize.startDrag}
+        onDoubleClick={resize.reset}
+        onKeyDown={handleResizeKeyDown}
+        className="group/resize absolute inset-y-0 -left-1.5 z-10 hidden w-3 cursor-col-resize touch-none outline-none lg:block"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors duration-150 group-hover/resize:bg-foreground/25 group-focus-visible/resize:bg-foreground/50",
+            resize.dragging ? "bg-foreground/50" : "bg-transparent"
+          )}
+        />
+      </div>
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-sidebar-border px-2.5">
         <h2 className="sr-only">{t(locale, "aiTutorTitle")}</h2>
         {sessions.length > 0 ? (
@@ -983,10 +1130,14 @@ function ChatPanel({
               />
             ))
           )}
-          {sending ? (
-            <p className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
+          {streamStatus !== null ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 text-xs text-muted-foreground"
+            >
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              {t(locale, "aiThinking")}
+              {streamStatus}
             </p>
           ) : null}
         </div>
@@ -1025,22 +1176,46 @@ function ChatPanel({
               </TooltipIconButton>
             </div>
           ) : null}
-          <div className="flex items-end gap-1.5 p-1.5 pl-3">
-            <Textarea
-              ref={composerRef}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={t(locale, "chatInputPlaceholder")}
-              rows={2}
-              className="max-h-40 min-h-12 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 shadow-none focus-visible:ring-0"
-            />
+          <Textarea
+            ref={composerRef}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={t(locale, "chatInputPlaceholder")}
+            rows={2}
+            className="max-h-40 min-h-12 resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 shadow-none focus-visible:ring-0"
+          />
+          <div className="flex items-center gap-1 px-1.5 pb-1.5">
+            <Select value={chatModel} onValueChange={onChatModelChange}>
+              <SelectTrigger aria-label={t(locale, "chatModelLabel")} className={COMPOSER_PILL}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CHAT_MODEL_OPTIONS.map((model) => (
+                  <SelectItem key={model} value={model}>
+                    {chatModelLabel(locale, model)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={chatEffort} onValueChange={onChatEffortChange}>
+              <SelectTrigger aria-label={t(locale, "chatEffortLabel")} className={COMPOSER_PILL}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CHAT_EFFORT_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               type="submit"
               size="icon-sm"
               disabled={!canSend}
               aria-label={t(locale, "send")}
-              className="mb-0.5 shrink-0"
+              className="ml-auto shrink-0"
             >
               {sending ? (
                 <Loader2 className="animate-spin" aria-hidden="true" />

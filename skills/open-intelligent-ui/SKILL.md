@@ -15,7 +15,7 @@ Provide a single valid JSON object with these fields:
 
 - `title` (string, required): Clear widget title shown in the sandbox header bar (in the target `output_language`).
 - `initialHeight` (integer, required): Initial height in pixels (`240` to `620`); call `window.cheatsheetSandbox.reportHeight()` after mount so the frame fits its exact content without scrollbars.
-- `css` (string, required): Scoped styles using ONLY host theme CSS custom properties (`var(--cs-bg)`, `var(--cs-surface)`, `var(--cs-fg)`, `var(--cs-muted)`, `var(--cs-border)`, `var(--cs-accent)`, `var(--cs-danger)`).
+- `css` (string, required): Style container backgrounds, text, and borders with host Light/Dark CSS custom properties (`var(--cs-bg)`, `var(--cs-surface)`, `var(--cs-fg)`, `var(--cs-muted)`, `var(--cs-border)`), and use distinct chromatic visualization colors (`var(--cs-accent)`, `var(--cs-danger)`, `var(--cs-blue)`, `var(--cs-emerald)`, `var(--cs-amber)`, `var(--cs-rose)`, `var(--cs-violet)`, `var(--cs-cyan)`, or explicit `rgba(...)` fills) for plotted curves, 3D vectors, fields, charges, and legend swatches so learners never have to untangle monochrome grey lines.
 - `html` (string, required): Body fragment markup only (no `<!DOCTYPE>`, `<html>`, `<head>`, or external CDN `<script src>`).
 - `jsFunctions` (string, optional): Helper functions, 3D/2D renderers, and event handlers.
 - `jsExpressions` (string, optional): Initialization statements executed after `html` and `jsFunctions` mount.
@@ -35,7 +35,7 @@ Every sandboxed iframe pre-injects `window.cheatsheetSandbox` so you can build *
 | `api.line3D(a, b, color, width, dash)` | Draws a solid or dashed 3D line segment (`dash` e.g. `[5, 4]`). |
 | `api.label3D(pt, text, color, dx, dy)` | Anchors crisp screen-space text to a 3D world point `[x, y, z]`. |
 | `setupCanvas(canvas)` | Scales a 2D `<canvas>` for Retina `devicePixelRatio` and returns `{ ctx, width, height, dpr }`. |
-| `theme()` | Returns `{ bg, surface, fg, muted, border, accent, danger }` resolved color strings. |
+| `theme()` | Returns `{ bg, surface, fg, muted, border, accent, danger, blue, emerald, amber, rose, violet, cyan, series }` resolved Light/Dark color strings (`series` is a 6-color array `[blue, emerald, amber, rose, violet, cyan]`). |
 | `sendPrompt(text)` | Sends a contextual follow-up question from a button inside the widget to the AI tutor chat. |
 | `reportHeight()` | Resizes the host iframe smoothly to match dynamic DOM height. |
 

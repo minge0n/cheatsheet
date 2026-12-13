@@ -29,7 +29,7 @@ const KO = {
   allProblems: "모든 문제",
   recommendedOnly: "추천 문제만",
   recommendedBadge: "추천 문제",
-  uploadPhotos: "풀이 사진 여러 장 첨부",
+  uploadPhotos: "사진 올리기",
   takePhoto: "카메라 촬영",
   answerPlaceholder: "답안이나 수식(LaTeX 지원, 예: $x^2 + 1$)을 입력하세요...",
   submitForAiGrading: "제출 및 AI 채점 받기",
@@ -80,6 +80,13 @@ const KO = {
   quotedSelection: "인용한 내용",
   emptyChat: "아직 메시지가 없습니다. 노트에서 문장을 드래그하거나 질문을 입력해 보세요.",
   aiThinking: "AI가 답변을 작성하는 중...",
+  toolRenderInteractiveUi: "인터랙티브 시각화 생성 중…",
+  toolInspectRawPdfPages: "교재 원본 PDF 확인 중…",
+  toolDraftNoteRevision: "학습 노트 리비전 작성 중…",
+  toolSynthesizeProblems: "맞춤 변형 문제 생성 중…",
+  toolPatchScratchpad: "학습 메모리 업데이트 중…",
+  toolStartMaterialGeneration: "맞춤 학습 자료 생성 시작 중…",
+  toolRunning: "도구 실행 중…",
   textbookFileLabel: "교재 파일 (PDF · Markdown · TXT)",
   noTextbooks: "아직 업로드한 교재가 없습니다.",
   viewDetails: "단원 미리보기",
@@ -203,7 +210,7 @@ const KO = {
   previousUnit: "이전 단원",
   nextUnit: "다음 단원",
   expandWidget: "크게 보기",
-  writeAnswer: "답안 작성",
+  writeAnswer: "답안 작성하기",
   hideAnswerInput: "접기",
   createScopeDescription: "교재와 단원을 고르면 AI가 수준을 확인한 뒤 맞춤 노트를 만듭니다.",
   uploadTextbookDescription: "PDF · Markdown · TXT 교재를 올리면 AI가 단원별로 추출합니다.",
@@ -223,6 +230,13 @@ const KO = {
   metaProblemType: "유형",
   metaDifficulty: "난이도",
   metaOrigin: "출처",
+  orConjunction: "또는",
+  backToScopes: "시험범위",
+  openScopeNavigation: "단원 목록 열기",
+  chatModelLabel: "AI 모델",
+  chatEffortLabel: "추론 강도",
+  chatModelCliDefault: "CLI 기본값",
+  resizeChatPanel: "AI 패널 크기 조절",
 };
 
 export type TranslationKey = keyof typeof KO;
@@ -256,7 +270,7 @@ const EN: Record<TranslationKey, string> = {
   allProblems: "All Problems",
   recommendedOnly: "Recommended Only",
   recommendedBadge: "Recommended",
-  uploadPhotos: "Attach Solution Photos",
+  uploadPhotos: "Upload Photos",
   takePhoto: "Take Photo",
   answerPlaceholder: "Type your answer or LaTeX math (e.g. $x^2 + 1$)...",
   submitForAiGrading: "Submit for AI Grading",
@@ -307,6 +321,13 @@ const EN: Record<TranslationKey, string> = {
   quotedSelection: "Quoted selection",
   emptyChat: "No messages yet. Select text in the notes or type a question.",
   aiThinking: "AI is writing a reply...",
+  toolRenderInteractiveUi: "Rendering interactive visualization…",
+  toolInspectRawPdfPages: "Inspecting source textbook PDF…",
+  toolDraftNoteRevision: "Drafting study note revision…",
+  toolSynthesizeProblems: "Synthesizing practice problems…",
+  toolPatchScratchpad: "Updating study memory…",
+  toolStartMaterialGeneration: "Starting tailored material generation…",
+  toolRunning: "Running tool…",
   textbookFileLabel: "Textbook file (PDF · Markdown · TXT)",
   noTextbooks: "No textbooks uploaded yet.",
   viewDetails: "Preview sections",
@@ -455,10 +476,33 @@ const EN: Record<TranslationKey, string> = {
   metaProblemType: "Type",
   metaDifficulty: "Difficulty",
   metaOrigin: "Source",
+  orConjunction: "or",
+  backToScopes: "Exam Scopes",
+  openScopeNavigation: "Open unit list",
+  chatModelLabel: "AI model",
+  chatEffortLabel: "Reasoning effort",
+  chatModelCliDefault: "CLI Default",
+  resizeChatPanel: "Resize AI panel",
 };
 
 const DICTIONARY: Record<UiLocale, Record<TranslationKey, string>> = { ko: KO, en: EN };
 
 export function t(locale: UiLocale, key: TranslationKey): string {
   return DICTIONARY[locale][key];
+}
+
+const TOOL_STATUS_KEYS = new Map<string, TranslationKey>([
+  ["render_interactive_ui", "toolRenderInteractiveUi"],
+  ["inspect_raw_pdf_pages", "toolInspectRawPdfPages"],
+  ["dispatch_note_revision_subagent", "toolDraftNoteRevision"],
+  ["create_study_unit_revision", "toolDraftNoteRevision"],
+  ["dispatch_problem_synthesis_subagent", "toolSynthesizeProblems"],
+  ["patch_scratchpad_section", "toolPatchScratchpad"],
+  ["start_study_material_generation", "toolStartMaterialGeneration"],
+]);
+
+export function toolStatusLabel(locale: UiLocale, tool: string): string {
+  const key = TOOL_STATUS_KEYS.get(tool);
+
+  return t(locale, key === undefined ? "toolRunning" : key);
 }

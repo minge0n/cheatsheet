@@ -14,6 +14,12 @@ type ThemePalette = {
   border: string;
   accent: string;
   danger: string;
+  blue: string;
+  emerald: string;
+  amber: string;
+  rose: string;
+  violet: string;
+  cyan: string;
 };
 
 const LIGHT_PALETTE: ThemePalette = {
@@ -22,8 +28,14 @@ const LIGHT_PALETTE: ThemePalette = {
   fg: "#0a0a0a",
   muted: "#737373",
   border: "#e5e5e5",
-  accent: "#171717",
-  danger: "#525252",
+  accent: "#2563eb",
+  danger: "#dc2626",
+  blue: "#2563eb",
+  emerald: "#059669",
+  amber: "#d97706",
+  rose: "#e11d48",
+  violet: "#7c3aed",
+  cyan: "#0891b2",
 };
 
 const DARK_PALETTE: ThemePalette = {
@@ -32,8 +44,14 @@ const DARK_PALETTE: ThemePalette = {
   fg: "#fafafa",
   muted: "#a3a3a3",
   border: "#262626",
-  accent: "#e5e5e5",
-  danger: "#a3a3a3",
+  accent: "#60a5fa",
+  danger: "#f87171",
+  blue: "#60a5fa",
+  emerald: "#34d399",
+  amber: "#fbbf24",
+  rose: "#fb7185",
+  violet: "#a78bfa",
+  cyan: "#22d3ee",
 };
 
 const SANDBOX_3D_HELPERS_JS = `
@@ -43,14 +61,27 @@ const SANDBOX_3D_HELPERS_JS = `
       const v = s.getPropertyValue(name).trim();
       return v || fallback;
     }
+    const blue = token('--cs-blue', '#2563eb');
+    const emerald = token('--cs-emerald', '#059669');
+    const amber = token('--cs-amber', '#d97706');
+    const rose = token('--cs-rose', '#e11d48');
+    const violet = token('--cs-violet', '#7c3aed');
+    const cyan = token('--cs-cyan', '#0891b2');
     return {
       bg: token('--cs-bg', '#ffffff'),
       surface: token('--cs-surface', '#fafafa'),
       fg: token('--cs-fg', '#0a0a0a'),
       muted: token('--cs-muted', '#737373'),
       border: token('--cs-border', '#e5e5e5'),
-      accent: token('--cs-accent', '#171717'),
-      danger: token('--cs-danger', '#525252')
+      accent: token('--cs-accent', '#2563eb'),
+      danger: token('--cs-danger', '#dc2626'),
+      blue: blue,
+      emerald: emerald,
+      amber: amber,
+      rose: rose,
+      violet: violet,
+      cyan: cyan,
+      series: [blue, emerald, amber, rose, violet, cyan]
     };
   }
   function setupCanvas(canvas) {
@@ -306,9 +337,12 @@ export function buildSandboxedWidgetSrcDoc(
     "<html>",
     "<head>",
     '<meta charset="utf-8" />',
+    `<meta name="color-scheme" content="${theme}" />`,
     "<style>",
-    `:root { --cs-bg: ${palette.bg}; --cs-surface: ${palette.surface}; --cs-fg: ${palette.fg}; --cs-muted: ${palette.muted}; --cs-border: ${palette.border}; --cs-accent: ${palette.accent}; --cs-danger: ${palette.danger}; }`,
-    'html, body { margin: 0; padding: 0; background: transparent; color: var(--cs-fg); font-family: "Interlude Variable", "Interlude", system-ui, -apple-system, sans-serif; }',
+    `:root { color-scheme: ${theme}; --cs-bg: ${palette.bg}; --cs-surface: ${palette.surface}; --cs-fg: ${palette.fg}; --cs-muted: ${palette.muted}; --cs-border: ${palette.border}; --cs-accent: ${palette.accent}; --cs-danger: ${palette.danger}; --cs-blue: ${palette.blue}; --cs-emerald: ${palette.emerald}; --cs-amber: ${palette.amber}; --cs-rose: ${palette.rose}; --cs-violet: ${palette.violet}; --cs-cyan: ${palette.cyan}; }`,
+    'html, body { margin: 0; padding: 0; background: var(--cs-surface); color: var(--cs-fg); overflow: hidden; font-family: "Interlude Variable", "Interlude", system-ui, -apple-system, sans-serif; }',
+    "#cs-sandbox-root { display: flow-root; width: 100%; box-sizing: border-box; }",
+    "#cs-sandbox-root > :only-child { margin: 0; border-radius: 0; border-width: 0; }",
     widget.css,
     "</style>",
     "</head>",
@@ -322,8 +356,8 @@ export function buildSandboxedWidgetSrcDoc(
     "  }",
     "  function reportHeight() {",
     "    const root = document.getElementById('cs-sandbox-root');",
-    "    const h = root ? Math.ceil(root.getBoundingClientRect().height) + 8 : document.body.scrollHeight;",
-    "    if (h > 0) { post({ type: 'resize', height: Math.min(Math.max(h, 160), 900) }); }",
+    "    const h = root ? Math.ceil(Math.max(root.scrollHeight, root.getBoundingClientRect().height)) : document.documentElement.scrollHeight;",
+    "    if (h > 0) { post({ type: 'resize', height: Math.min(Math.max(h, 120), 1400) }); }",
     "  }",
     SANDBOX_3D_HELPERS_JS,
     "  window.cheatsheetSandbox = {",
@@ -341,6 +375,7 @@ export function buildSandboxedWidgetSrcDoc(
     "    const d = ev.data;",
     "    if (d && d.source === 'cheatsheet-host' && d.type === 'theme' && d.palette) {",
     "      const r = document.documentElement.style;",
+    "      document.documentElement.style.colorScheme = d.theme === 'dark' ? 'dark' : 'light';",
     "      r.setProperty('--cs-bg', d.palette.bg);",
     "      r.setProperty('--cs-surface', d.palette.surface);",
     "      r.setProperty('--cs-fg', d.palette.fg);",
@@ -348,13 +383,24 @@ export function buildSandboxedWidgetSrcDoc(
     "      r.setProperty('--cs-border', d.palette.border);",
     "      r.setProperty('--cs-accent', d.palette.accent);",
     "      r.setProperty('--cs-danger', d.palette.danger);",
+    "      r.setProperty('--cs-blue', d.palette.blue);",
+    "      r.setProperty('--cs-emerald', d.palette.emerald);",
+    "      r.setProperty('--cs-amber', d.palette.amber);",
+    "      r.setProperty('--cs-rose', d.palette.rose);",
+    "      r.setProperty('--cs-violet', d.palette.violet);",
+    "      r.setProperty('--cs-cyan', d.palette.cyan);",
     "      window.dispatchEvent(new CustomEvent('cheatsheet-theme-change'));",
     "    }",
     "  });",
     widget.jsFunctions,
     widget.jsExpressions,
+    "  (function() {",
+    "    const root = document.getElementById('cs-sandbox-root');",
+    "    if (typeof ResizeObserver === 'function' && root) { new ResizeObserver(reportHeight).observe(root); }",
+    "  })();",
+    "  requestAnimationFrame(reportHeight);",
     "  window.addEventListener('load', reportHeight);",
-    "  setTimeout(reportHeight, 60);",
+    "  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(reportHeight); }",
     "})();",
     "</script>",
     "</body>",
@@ -383,7 +429,7 @@ export function parseSandboxBridgeMessage(
     if (typeof height === "number" && Number.isFinite(height)) {
       return {
         type: "resize",
-        height: Math.min(Math.max(Math.round(height), 160), 900),
+        height: Math.min(Math.max(Math.round(height), 120), 1400),
       };
     }
 

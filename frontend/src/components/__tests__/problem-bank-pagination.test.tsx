@@ -76,47 +76,51 @@ describe("Problem Bank and Study Workspace pagination", () => {
     const twentyProblems = Array.from({ length: 20 }, (_, i) => makeProblem(i + 1));
 
     render(
-      <StudyWorkspaceView
-        locale="ko"
-        resolvedTheme="light"
-        scope={{
-          id: "scope-1",
-          user_id: "u1",
-          title: "물리학 중간",
-          description: "",
-          output_language: "ko",
-          preserve_english_terms: true,
-          onboarding_completed: true,
-          generation_status: "ready",
-          onboarding_session_id: "onb-1",
-        }}
-        units={[
-          {
-            id: "unit-1",
-            exam_scope_id: "scope-1",
-            unit_index: 0,
-            title: "1장 역학",
-            active_revision_number: 1,
-            content_markdown: "# 1장 역학 개념",
-            revisions: [
-              { revision_number: 1, change_summary: "초기", content_markdown: "# 1장 역학 개념" },
-            ],
-          },
-        ]}
-        problems={twentyProblems}
-        sessions={[]}
-        activeSessionId={null}
-        messages={[]}
-        chatOpen={false}
-        onChatOpenChange={vi.fn()}
-        onSelectSession={vi.fn()}
-        onCreateSession={vi.fn().mockResolvedValue(undefined)}
-        onSendMessage={vi.fn().mockResolvedValue(undefined)}
-        onSwitchRevision={vi.fn().mockResolvedValue(undefined)}
-        onSubmitProblemAttempt={vi.fn().mockResolvedValue(undefined)}
-        onOpenSynthesizeModal={vi.fn()}
-        onOpenExamScratchpad={vi.fn()}
-      />
+      <MemoryRouter>
+        <StudyWorkspaceView
+          locale="ko"
+          resolvedTheme="light"
+          scope={{
+            id: "scope-1",
+            user_id: "u1",
+            title: "물리학 중간",
+            description: "",
+            output_language: "ko",
+            preserve_english_terms: true,
+            onboarding_completed: true,
+            generation_status: "ready",
+            onboarding_session_id: "onb-1",
+          }}
+          units={[
+            {
+              id: "unit-1",
+              exam_scope_id: "scope-1",
+              unit_index: 0,
+              title: "1장 역학",
+              active_revision_number: 1,
+              content_markdown: "# 1장 역학 개념",
+              revisions: [
+                { revision_number: 1, change_summary: "초기", content_markdown: "# 1장 역학 개념" },
+              ],
+            },
+          ]}
+          problems={twentyProblems}
+          sessions={[]}
+          activeSessionId={null}
+          messages={[]}
+          streamingMessageId={null}
+          streamingTool={null}
+          chatOpen={false}
+          onChatOpenChange={vi.fn()}
+          onSelectSession={vi.fn()}
+          onCreateSession={vi.fn().mockResolvedValue(undefined)}
+          onSendMessage={vi.fn().mockResolvedValue(undefined)}
+          onSwitchRevision={vi.fn().mockResolvedValue(undefined)}
+          onSubmitProblemAttempt={vi.fn().mockResolvedValue(undefined)}
+          onOpenSynthesizeModal={vi.fn()}
+          onOpenExamScratchpad={vi.fn()}
+        />
+      </MemoryRouter>
     );
 
     expect(screen.getByText("연습 문제 번호 1")).toBeInTheDocument();

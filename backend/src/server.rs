@@ -1,11 +1,11 @@
-use crate::agent_runtime::{AgentRuntime, ClaudeCliRuntime};
+use crate::agent_runtime::{AgentRuntime, AgentStreamEvent, ClaudeCliRuntime};
 use crate::claude_auth::ClaudeAuthManager;
 use crate::db::{
     UserProfile, UserSettings, get_user_settings, update_user_preferences, update_user_settings,
 };
 use crate::exam_scopes::{
-    CreateExamScopeInput, advance_onboarding_chat, create_exam_scope,
-    ensure_scope_problems_localized, get_exam_scope, list_exam_scopes,
+    CreateExamScopeInput, advance_onboarding_chat, advance_onboarding_chat_streaming,
+    create_exam_scope, ensure_scope_problems_localized, get_exam_scope, list_exam_scopes,
     spawn_background_scope_generation,
 };
 use crate::grading::{
@@ -21,8 +21,9 @@ use crate::scratchpad::{
     ScratchpadError, ScratchpadScope, get_or_create_scratchpad, replace_scratchpad,
 };
 use crate::study::{
-    SelectionContext, create_study_chat_session, list_chat_messages, list_chat_sessions,
-    list_study_units, send_study_chat_message, switch_study_unit_revision,
+    SelectionContext, StudyChatTurnOptions, create_study_chat_session, list_chat_messages,
+    list_chat_sessions, list_study_units, send_study_chat_message_streaming,
+    switch_study_unit_revision,
 };
 use crate::textbooks::{
     delete_textbook, list_textbook_figures, list_textbook_sections, list_textbooks,
@@ -166,6 +167,8 @@ struct CreateChatSessionRequest {
 struct SendChatMessageRequest {
     content: String,
     selection: Option<SelectionContext>,
+    model: Option<String>,
+    effort: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -777,6 +780,89 @@ async fn post_onboarding_chat_handler(
     })))
 }
 
+fn encode_agent_stream_sse_event(ev: AgentStreamEvent) -> Option<Event> {
+    let payload = match ev {
+        AgentStreamEvent::TextDelta(delta) => json!({
+            "type": "text_delta",
+            "delta": delta,
+        }),
+        AgentStreamEvent::ToolStart(tool) => json!({
+            "type": "tool_start",
+            "tool": tool,
+        }),
+        AgentStreamEvent::InteractiveUi(widget) => json!({
+            "type": "interactive_ui",
+            "widget": widget,
+        }),
+        AgentStreamEvent::FinalResult { .. } => return None,
+    };
+
+    Some(Event::default().data(payload.to_string()))
+}
+
+async fn post_onboarding_chat_stream_handler(
+    State(state): State<AppState>,
+    AxumPath(scope_id): AxumPath<Uuid>,
+    Json(req): Json<OnboardingChatRequest>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<AgentStreamEvent>(128);
+    let pool = state.pool.clone();
+    let skills_dir = state.skills_dir.clone();
+    let runtime = state.agent_runtime.clone();
+    let mcp_url = Some(state.mcp_self_url.clone());
+    let user_msg = req.message;
+
+    let mut handle = tokio::spawn(async move {
+        let reply = advance_onboarding_chat_streaming(
+            &pool,
+            &skills_dir,
+            runtime,
+            mcp_url,
+            scope_id,
+            user_msg,
+            Some(tx),
+        )
+        .await?;
+        let scope = get_exam_scope(&pool, scope_id).await?;
+        let messages = if let Some(sid) = scope.onboarding_session_id {
+            list_chat_messages(&pool, sid).await?
+        } else {
+            Vec::new()
+        };
+
+        Ok::<Value, anyhow::Error>(json!({
+            "type": "done",
+            "reply": reply,
+            "messages": messages,
+            "scope": scope,
+        }))
+    });
+
+    let stream = async_stream::stream! {
+        while let Some(ev) = rx.recv().await {
+            if let Some(sse_event) = encode_agent_stream_sse_event(ev) {
+                yield Ok(sse_event);
+            }
+        }
+
+        let final_payload = match (&mut handle).await {
+            Ok(Ok(done_json)) => done_json,
+            Ok(Err(err)) => json!({
+                "type": "error",
+                "error": err.to_string(),
+            }),
+            Err(join_err) => json!({
+                "type": "error",
+                "error": join_err.to_string(),
+            }),
+        };
+
+        yield Ok(Event::default().data(final_payload.to_string()));
+    };
+
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
 async fn post_generate_scope_materials_handler(
     State(state): State<AppState>,
     AxumPath(scope_id): AxumPath<Uuid>,
@@ -868,7 +954,7 @@ async fn post_chat_message_handler(
     AxumPath(session_id): AxumPath<Uuid>,
     Json(req): Json<SendChatMessageRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let reply = send_study_chat_message(
+    let reply = send_study_chat_message_streaming(
         &state.pool,
         &state.skills_dir,
         state.agent_runtime.clone(),
@@ -876,11 +962,78 @@ async fn post_chat_message_handler(
         session_id,
         &req.content,
         req.selection,
+        StudyChatTurnOptions {
+            model: req.model,
+            effort: req.effort,
+        },
+        None,
     )
     .await?;
     Ok(Json(
         serde_json::to_value(reply).map_err(anyhow::Error::from)?,
     ))
+}
+
+async fn post_chat_message_stream_handler(
+    State(state): State<AppState>,
+    AxumPath(session_id): AxumPath<Uuid>,
+    Json(req): Json<SendChatMessageRequest>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<AgentStreamEvent>(128);
+    let pool = state.pool.clone();
+    let skills_dir = state.skills_dir.clone();
+    let runtime = state.agent_runtime.clone();
+    let mcp_url = Some(state.mcp_self_url.clone());
+    let content = req.content;
+    let selection = req.selection;
+    let options = StudyChatTurnOptions {
+        model: req.model,
+        effort: req.effort,
+    };
+
+    let mut handle = tokio::spawn(async move {
+        let reply = send_study_chat_message_streaming(
+            &pool,
+            &skills_dir,
+            runtime,
+            mcp_url,
+            session_id,
+            &content,
+            selection,
+            options,
+            Some(tx),
+        )
+        .await?;
+
+        Ok::<Value, anyhow::Error>(json!({
+            "type": "done",
+            "message": reply,
+        }))
+    });
+
+    let stream = async_stream::stream! {
+        while let Some(ev) = rx.recv().await {
+            if let Some(sse_event) = encode_agent_stream_sse_event(ev) {
+                yield Ok(sse_event);
+            }
+        }
+
+        let final_payload = match (&mut handle).await {
+            Ok(Ok(done_json)) => done_json,
+            Ok(Err(err)) => json!({
+                "type": "error",
+                "error": err.to_string(),
+            }),
+            Err(join_err) => json!({
+                "type": "error",
+                "error": join_err.to_string(),
+            }),
+        };
+
+        yield Ok(Event::default().data(final_payload.to_string()));
+    };
+
+    Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 async fn hydrate_problems_with_attempts(
@@ -1187,6 +1340,10 @@ pub fn build_router(state: AppState) -> Router {
             post(post_onboarding_chat_handler),
         )
         .route(
+            "/api/exam-scopes/{id}/onboarding/chat/stream",
+            post(post_onboarding_chat_stream_handler),
+        )
+        .route(
             "/api/exam-scopes/{id}/generate",
             post(post_generate_scope_materials_handler),
         )
@@ -1202,6 +1359,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/chat-sessions/{session_id}/messages",
             get(get_chat_messages_handler).post(post_chat_message_handler),
+        )
+        .route(
+            "/api/chat-sessions/{session_id}/messages/stream",
+            post(post_chat_message_stream_handler),
         )
         .route(
             "/api/exam-scopes/{id}/problems",

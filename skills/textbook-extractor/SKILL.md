@@ -50,4 +50,5 @@ Return valid JSON matching the caller's extraction schema with these exact field
 - **Summarizing or paraphrasing long pages**: Never condense paragraphs, skip worked examples, or rewrite problem wording; transcribe the original sentences verbatim.
 - **Describing figures only in words instead of emitting `figures` + `bbox_1000` + `{{figure:...}}`**: Always emit `bbox_1000` covering both the graphic and its printed caption so the actual textbook image is cropped and embedded.
 - **Using printed book folio numbers instead of the PDF page number in `figures[].page_number`**: Always match `page_number` to `Image #K corresponds to PDF Page N` in the prompt.
+- **Emitting a `{{figure:<key>}}` placeholder without a matching entry in `figures`**: Every `{{figure:<key>}}` token referenced anywhere in `sections[].content_markdown` or `problems[].prompt_markdown` MUST have a corresponding object with that exact `figure_key` and `bbox_1000` in the same chunk's `figures` array.
 - **Translating Korean textbooks into English**: Transcribe the exact language printed on the page word-for-word.

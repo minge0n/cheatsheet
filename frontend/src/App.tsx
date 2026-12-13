@@ -1,6 +1,6 @@
 import { CircleAlert, Settings } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
+import { Navigate, NavLink, Route, Routes, useLocation, useMatch } from "react-router";
 import { AppSidebar, PRIMARY_NAV_ITEMS } from "./components/app-sidebar";
 import { ClaudeSetupBanner } from "./components/claude-setup-banner";
 import { ScratchpadDialog } from "./components/scratchpad-dialog";
@@ -37,6 +37,8 @@ export function App(): ReactElement {
   const [claudeError, setClaudeError] = useState<string | null>(null);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const resolvedTheme = useResolvedTheme(theme);
+  const scopeWorkspaceMatch = useMatch("/scopes/:scopeId/*");
+  const inScopeWorkspace = scopeWorkspaceMatch !== null;
 
   useEffect(() => {
     api
@@ -200,14 +202,16 @@ export function App(): ReactElement {
   return (
     <TooltipProvider>
       <div className="flex h-dvh bg-background text-foreground">
-        <AppSidebar
-          locale={locale}
-          theme={theme}
-          claudeStatus={claudeStatus}
-          scopes={scopes}
-          onOpenMemory={() => setMemoryOpen(true)}
-          onChangePreferences={persistPreferences}
-        />
+        {inScopeWorkspace ? null : (
+          <AppSidebar
+            locale={locale}
+            theme={theme}
+            claudeStatus={claudeStatus}
+            scopes={scopes}
+            onOpenMemory={() => setMemoryOpen(true)}
+            onChangePreferences={persistPreferences}
+          />
+        )}
 
         <div className="flex min-w-0 flex-1 flex-col">
           {hasAttentionStrip ? (
@@ -233,7 +237,15 @@ export function App(): ReactElement {
               />
               <Route
                 path="/scopes/:scopeId/study"
-                element={<StudyPage locale={locale} resolvedTheme={resolvedTheme} />}
+                element={
+                  <StudyPage
+                    locale={locale}
+                    resolvedTheme={resolvedTheme}
+                    theme={theme}
+                    onChangePreferences={persistPreferences}
+                    onOpenUserMemory={() => setMemoryOpen(true)}
+                  />
+                }
               />
               <Route path="/problem-bank" element={<ProblemBankPage locale={locale} />} />
               <Route
@@ -262,54 +274,56 @@ export function App(): ReactElement {
             </Routes>
           </main>
 
-          <nav
-            data-testid="mobile-bottom-nav"
-            aria-label={t(locale, "mainNavigation")}
-            className="z-20 shrink-0 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
-          >
-            <ul className="grid grid-cols-4">
-              {PRIMARY_NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
+          {inScopeWorkspace ? null : (
+            <nav
+              data-testid="mobile-bottom-nav"
+              aria-label={t(locale, "mainNavigation")}
+              className="z-20 shrink-0 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+            >
+              <ul className="grid grid-cols-4">
+                {PRIMARY_NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
 
-                return (
-                  <li key={item.to} className="min-w-0">
-                    <NavLink
-                      to={item.to}
-                      end={item.to === "/scopes"}
-                      className={mobileNavLinkClass}
-                    >
-                      <Icon className="size-5 shrink-0" aria-hidden="true" />
-                      <span className="max-w-full truncate">{t(locale, item.key)}</span>
-                    </NavLink>
-                  </li>
-                );
-              })}
-              <li className="min-w-0">
-                <NavLink to="/settings" className={mobileNavLinkClass}>
-                  <span className="relative inline-flex">
-                    <Settings className="size-5 shrink-0" aria-hidden="true" />
-                    {claudeStatus !== null ? (
-                      <span
-                        role="img"
-                        aria-label={
-                          authenticated
-                            ? t(locale, "claudeConnected")
-                            : t(locale, "claudeSetupNeeded")
-                        }
-                        className={cn(
-                          "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-background",
-                          authenticated
-                            ? "bg-foreground"
-                            : "border border-foreground/60 bg-background"
-                        )}
-                      />
-                    ) : null}
-                  </span>
-                  <span className="max-w-full truncate">{t(locale, "navSettings")}</span>
-                </NavLink>
-              </li>
-            </ul>
-          </nav>
+                  return (
+                    <li key={item.to} className="min-w-0">
+                      <NavLink
+                        to={item.to}
+                        end={item.to === "/scopes"}
+                        className={mobileNavLinkClass}
+                      >
+                        <Icon className="size-5 shrink-0" aria-hidden="true" />
+                        <span className="max-w-full truncate">{t(locale, item.key)}</span>
+                      </NavLink>
+                    </li>
+                  );
+                })}
+                <li className="min-w-0">
+                  <NavLink to="/settings" className={mobileNavLinkClass}>
+                    <span className="relative inline-flex">
+                      <Settings className="size-5 shrink-0" aria-hidden="true" />
+                      {claudeStatus !== null ? (
+                        <span
+                          role="img"
+                          aria-label={
+                            authenticated
+                              ? t(locale, "claudeConnected")
+                              : t(locale, "claudeSetupNeeded")
+                          }
+                          className={cn(
+                            "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-background",
+                            authenticated
+                              ? "bg-foreground"
+                              : "border border-foreground/60 bg-background"
+                          )}
+                        />
+                      ) : null}
+                    </span>
+                    <span className="max-w-full truncate">{t(locale, "navSettings")}</span>
+                  </NavLink>
+                </li>
+              </ul>
+            </nav>
+          )}
         </div>
 
         <ScratchpadDialog

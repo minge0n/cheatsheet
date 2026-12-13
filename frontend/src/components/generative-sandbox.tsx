@@ -37,7 +37,8 @@ export function GenerativeSandbox({
   const onSendPromptRef = useRef(onSendPrompt);
   const [initialTheme] = useState(resolvedTheme);
   const [height, setHeight] = useState(widget.initialHeight);
-  const [ready, setReady] = useState(false);
+  const [measured, setMeasured] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
   const srcDoc = useMemo(
@@ -68,7 +69,7 @@ export function GenerativeSandbox({
         }
         if (inlineMsg.type === "resize") {
           setHeight(inlineMsg.height);
-          setReady(true);
+          setMeasured(true);
 
           return;
         }
@@ -92,6 +93,17 @@ export function GenerativeSandbox({
   }, [frameId, modalFrameId]);
 
   useEffect(() => {
+    if (!loaded || measured) {
+      return;
+    }
+    const timer = window.setTimeout(() => setMeasured(true), 220);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [loaded, measured]);
+
+  useEffect(() => {
     themeRef.current = resolvedTheme;
     postTheme(iframeRef.current, resolvedTheme);
     postTheme(modalIframeRef.current, resolvedTheme);
@@ -100,8 +112,8 @@ export function GenerativeSandbox({
   return (
     <>
       <figure className={cn("group/fig", variant === "inline" ? "my-3" : "my-8 lg:-mx-6")}>
-        <div className="relative overflow-hidden rounded-xl bg-card ring-1 ring-border/75">
-          {!ready ? (
+        <div className="relative isolate overflow-hidden rounded-xl border border-border bg-card [transform:translateZ(0)]">
+          {!measured ? (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 animate-pulse bg-muted/35"
@@ -113,11 +125,14 @@ export function GenerativeSandbox({
             sandbox="allow-scripts"
             srcDoc={srcDoc}
             onLoad={() => {
-              setReady(true);
+              setLoaded(true);
               postTheme(iframeRef.current, themeRef.current);
             }}
-            className="block w-full border-0 bg-transparent transition-[height] duration-200 ease-out"
-            style={{ height }}
+            className={cn(
+              "block w-full rounded-[inherit] border-0 bg-card",
+              measured ? "opacity-100 transition-[height] duration-150 ease-out" : "opacity-0"
+            )}
+            style={{ height, colorScheme: resolvedTheme }}
           />
           <TooltipIconButton
             label={t(locale, "expandWidget")}
@@ -145,7 +160,8 @@ export function GenerativeSandbox({
             sandbox="allow-scripts"
             srcDoc={modalSrcDoc}
             onLoad={() => postTheme(modalIframeRef.current, themeRef.current)}
-            className="block h-[min(72vh,680px)] w-full border-0 bg-transparent"
+            className="block h-[min(72vh,680px)] w-full border-0 bg-card"
+            style={{ colorScheme: resolvedTheme }}
           />
         </div>
       </Dialog>
@@ -158,7 +174,7 @@ function postTheme(frame: HTMLIFrameElement | null, theme: ResolvedTheme): void 
     return;
   }
   frame.contentWindow.postMessage(
-    { source: "cheatsheet-host", type: "theme", palette: getThemePalette(theme) },
+    { source: "cheatsheet-host", type: "theme", theme, palette: getThemePalette(theme) },
     "*"
   );
 }

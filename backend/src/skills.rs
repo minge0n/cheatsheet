@@ -113,11 +113,11 @@ All study notes, chat replies, problem statements, and grading feedback render t
    {"title":"Widget Title","initialHeight":360,"css":"...","html":"...","jsFunctions":"...","jsExpressions":"..."}
    :::
    ```
-   Place a single valid JSON object inside `:::interactive-ui` and `:::` (no `<!DOCTYPE html>` or nested code fences). Style colors strictly with host Light/Dark CSS variables (`var(--cs-bg)`, `var(--cs-surface)`, `var(--cs-fg)`, `var(--cs-muted)`, `var(--cs-border)`, `var(--cs-accent)`, `var(--cs-danger)`).
+   Place a single valid JSON object inside `:::interactive-ui` and `:::` (no `<!DOCTYPE html>` or nested code fences). Style widget surfaces, text, and borders with host Light/Dark CSS variables (`var(--cs-bg)`, `var(--cs-surface)`, `var(--cs-fg)`, `var(--cs-muted)`, `var(--cs-border)`), and use distinct, high-contrast chromatic visualization colors (`var(--cs-accent)`, `var(--cs-danger)`, `var(--cs-blue)`, `var(--cs-emerald)`, `var(--cs-amber)`, `var(--cs-rose)`, `var(--cs-violet)`, `var(--cs-cyan)`, plus translucent `rgba(...)` fills) so multiple 3D vectors, curves, fields, and phases are immediately distinguishable at a glance.
    Every `:::interactive-ui` sandbox pre-injects `window.cheatsheetSandbox` with:
    - `window.cheatsheetSandbox.createScene3D(canvas, { yaw, pitch, distance, scale, wheelZoom, render(api) })`: Zero-boilerplate **mouse & touch drag-to-rotate 3D engine** (`api.axes3D(len, labels)`, `api.arrow3D(from, to, color, label, width)`, `api.line3D(a, b, color, width, dash)`, `api.polyline3D(pts, color, width, closed, dash)`, `api.polygon3D(pts, fill, stroke, width)`, `api.sphere3D(center, radius, fill, stroke)`, `api.label3D(pt, text, color, dx, dy)`, `api.project([x,y,z])`) returning `{ redraw, setAngles }`. Actively use `createScene3D` whenever 3D vectors, fields, coils, waves, cross products, planes, or 3D surfaces appear!
    - `window.cheatsheetSandbox.setupCanvas(canvas)`: HiDPI Retina 2D canvas scaler returning `{ ctx, width, height, dpr }`.
-   - `window.cheatsheetSandbox.theme()`: Returns live `{ bg, surface, fg, muted, border, accent, danger }` color strings.
+   - `window.cheatsheetSandbox.theme()`: Returns live `{ bg, surface, fg, muted, border, accent, danger, blue, emerald, amber, rose, violet, cyan, series }` color strings tuned for both Light and Dark themes.
    - `window.cheatsheetSandbox.sendPrompt(text)` and `window.cheatsheetSandbox.reportHeight()`.
 4. **Lightweight Secondary 2D Schematic Formula (Fenced `svg`)**:
    ````markdown

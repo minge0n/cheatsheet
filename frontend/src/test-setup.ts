@@ -64,3 +64,19 @@ if (!Reflect.has(Element.prototype, "scrollTo")) {
 if (!Reflect.has(Element.prototype, "scrollIntoView")) {
   Element.prototype.scrollIntoView = () => undefined;
 }
+
+if (typeof globalThis.PointerEvent === "undefined") {
+  class PointerEventShim extends MouseEvent {
+    readonly pointerId: number;
+
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId === undefined ? 0 : init.pointerId;
+    }
+  }
+  Object.defineProperty(globalThis, "PointerEvent", {
+    value: PointerEventShim,
+    configurable: true,
+    writable: true,
+  });
+}

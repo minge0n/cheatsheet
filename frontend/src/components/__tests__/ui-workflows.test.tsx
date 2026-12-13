@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import type {
   ChatMessageRecord,
@@ -265,25 +266,29 @@ describe("StudyWorkspaceView", () => {
     const onSwitchRevision = vi.fn().mockResolvedValue(undefined);
 
     render(
-      <StudyWorkspaceView
-        locale="ko"
-        resolvedTheme="light"
-        scope={scope}
-        units={units}
-        problems={problems}
-        sessions={sessions}
-        activeSessionId="chat-1"
-        messages={messages}
-        chatOpen={true}
-        onChatOpenChange={onChatOpenChange}
-        onSelectSession={onSelectSession}
-        onCreateSession={vi.fn().mockResolvedValue(undefined)}
-        onSendMessage={vi.fn().mockResolvedValue(undefined)}
-        onSwitchRevision={onSwitchRevision}
-        onSubmitProblemAttempt={vi.fn().mockResolvedValue(undefined)}
-        onOpenSynthesizeModal={vi.fn()}
-        onOpenExamScratchpad={vi.fn()}
-      />
+      <MemoryRouter>
+        <StudyWorkspaceView
+          locale="ko"
+          resolvedTheme="light"
+          scope={scope}
+          units={units}
+          problems={problems}
+          sessions={sessions}
+          activeSessionId="chat-1"
+          messages={messages}
+          streamingMessageId={null}
+          streamingTool={null}
+          chatOpen={true}
+          onChatOpenChange={onChatOpenChange}
+          onSelectSession={onSelectSession}
+          onCreateSession={vi.fn().mockResolvedValue(undefined)}
+          onSendMessage={vi.fn().mockResolvedValue(undefined)}
+          onSwitchRevision={onSwitchRevision}
+          onSubmitProblemAttempt={vi.fn().mockResolvedValue(undefined)}
+          onOpenSynthesizeModal={vi.fn()}
+          onOpenExamScratchpad={vi.fn()}
+        />
+      </MemoryRouter>
     );
 
     expect(screen.getByText(/부분적분법 \(직관 보강\)/)).toBeInTheDocument();
@@ -316,25 +321,29 @@ describe("StudyWorkspaceView", () => {
     ];
 
     render(
-      <StudyWorkspaceView
-        locale="ko"
-        resolvedTheme="light"
-        scope={scope}
-        units={singleRevUnits}
-        problems={problems}
-        sessions={sessions}
-        activeSessionId="chat-1"
-        messages={messages}
-        chatOpen={false}
-        onChatOpenChange={vi.fn()}
-        onSelectSession={vi.fn()}
-        onCreateSession={vi.fn().mockResolvedValue(undefined)}
-        onSendMessage={vi.fn().mockResolvedValue(undefined)}
-        onSwitchRevision={vi.fn().mockResolvedValue(undefined)}
-        onSubmitProblemAttempt={vi.fn().mockResolvedValue(undefined)}
-        onOpenSynthesizeModal={vi.fn()}
-        onOpenExamScratchpad={vi.fn()}
-      />
+      <MemoryRouter>
+        <StudyWorkspaceView
+          locale="ko"
+          resolvedTheme="light"
+          scope={scope}
+          units={singleRevUnits}
+          problems={problems}
+          sessions={sessions}
+          activeSessionId="chat-1"
+          messages={messages}
+          streamingMessageId={null}
+          streamingTool={null}
+          chatOpen={false}
+          onChatOpenChange={vi.fn()}
+          onSelectSession={vi.fn()}
+          onCreateSession={vi.fn().mockResolvedValue(undefined)}
+          onSendMessage={vi.fn().mockResolvedValue(undefined)}
+          onSwitchRevision={vi.fn().mockResolvedValue(undefined)}
+          onSubmitProblemAttempt={vi.fn().mockResolvedValue(undefined)}
+          onOpenSynthesizeModal={vi.fn()}
+          onOpenExamScratchpad={vi.fn()}
+        />
+      </MemoryRouter>
     );
 
     expect(screen.queryByRole("button", { name: "노트 버전" })).toBeNull();

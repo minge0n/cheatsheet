@@ -1,4 +1,4 @@
-import { Bot, Info, Loader2, Send, Sparkles } from "lucide-react";
+import { ArrowLeft, Bot, Info, Loader2, Send, Sparkles } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { MathMarkdown } from "../components/math-markdown";
 import { ErrorNotice } from "../components/page-shell";
 import { Alert, AlertDescription } from "../components/ui/alert";
@@ -21,7 +21,7 @@ import { Separator } from "../components/ui/separator";
 import { Textarea } from "../components/ui/textarea";
 import { api } from "../lib/api";
 import { errorMessage } from "../lib/format";
-import { t } from "../lib/i18n";
+import { t, toolStatusLabel } from "../lib/i18n";
 import type { ChatMessageRecord, ExamScopeRecord, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
 
@@ -35,6 +35,8 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
   const [sending, setSending] = useState(false);
   const [triggeringGenerate, setTriggeringGenerate] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [streamingReply, setStreamingReply] = useState<string | null>(null);
+  const [streamingTool, setStreamingTool] = useState<string | null>(null);
   const startedRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -55,6 +57,30 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
       }
     },
     [scopeId, navigate, locale]
+  );
+
+  const streamTurn = useCallback(
+    async (message: string | null): Promise<void> => {
+      setStreamingReply("");
+      setStreamingTool(null);
+      try {
+        const result = await api.streamOnboardingChat(scopeId, message, {
+          onTextDelta: (delta) => {
+            setStreamingTool(null);
+            setStreamingReply((prev) => (prev === null ? delta : prev + delta));
+          },
+          onToolStart: setStreamingTool,
+        });
+        setMessages(result.messages);
+        if (result.scope !== null) {
+          applyUpdatedScope(result.scope);
+        }
+      } finally {
+        setStreamingReply(null);
+        setStreamingTool(null);
+      }
+    },
+    [scopeId, applyUpdatedScope]
   );
 
   useEffect(() => {
@@ -91,18 +117,14 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
           return;
         }
         setSending(true);
-        const result = await api.advanceOnboardingChat(scopeId, null);
-        setMessages(result.messages);
-        if (result.scope !== undefined && result.scope !== null) {
-          applyUpdatedScope(result.scope);
-        }
+        await streamTurn(null);
       } catch (err) {
         setError(errorMessage(err));
       } finally {
         setSending(false);
       }
     })();
-  }, [scopeId, navigate, locale, applyUpdatedScope]);
+  }, [scopeId, navigate, locale, streamTurn]);
 
   const isGenerating =
     triggeringGenerate || (scope !== null && scope.generation_status === "generating");
@@ -139,11 +161,23 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
     };
   }, [scopeId, scope, navigate, locale]);
 
-  const scrollTrigger = messages.length + (sending ? 1 : 0) + (isGenerating ? 1 : 0);
+  const streamStatus = !sending
+    ? null
+    : streamingTool !== null
+      ? toolStatusLabel(locale, streamingTool)
+      : streamingReply === null || streamingReply.length === 0
+        ? t(locale, "aiThinking")
+        : null;
+  const scrollTrigger = [
+    messages.length,
+    streamingReply === null ? 0 : streamingReply.length,
+    streamStatus === null ? "" : streamStatus,
+    isGenerating ? 1 : 0,
+  ].join(":");
 
   useEffect(() => {
     const list = listRef.current;
-    if (scrollTrigger >= 0 && list !== null) {
+    if (scrollTrigger.length > 0 && list !== null) {
       list.scrollTop = list.scrollHeight;
     }
   }, [scrollTrigger]);
@@ -169,11 +203,7 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
       },
     ]);
     try {
-      const result = await api.advanceOnboardingChat(scopeId, text);
-      setMessages(result.messages);
-      if (result.scope !== undefined && result.scope !== null) {
-        applyUpdatedScope(result.scope);
-      }
+      await streamTurn(text);
     } catch (err) {
       setError(errorMessage(err));
       setDraft(text);
@@ -230,6 +260,13 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
       <div className="border-b border-border">
         <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3 px-3.5 py-3 sm:px-6 sm:py-4">
           <div className="mr-auto flex min-w-0 flex-col gap-0.5">
+            <Link
+              to="/scopes"
+              className="-ml-1 inline-flex w-fit items-center gap-1 rounded-md px-1 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <ArrowLeft aria-hidden="true" className="size-3.5" />
+              {t(locale, "backToScopes")}
+            </Link>
             <p className="text-xs font-medium text-muted-foreground">
               {t(locale, "onboardingTitle")}
             </p>
@@ -294,10 +331,27 @@ export function OnboardingPage({ locale }: { locale: UiLocale }): ReactElement {
               )}
             </div>
           ))}
-          {sending ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+          {streamingReply !== null && streamingReply.length > 0 ? (
+            <div className="flex min-w-0 gap-2 sm:gap-3">
+              <span className="mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
+                <Bot className="size-4" aria-hidden="true" />
+              </span>
+              <Card
+                aria-busy="true"
+                className="max-w-[88%] min-w-0 rounded-2xl rounded-bl-md px-3.5 py-2.5 sm:max-w-[85%] sm:px-4 sm:py-3"
+              >
+                <MathMarkdown markdown={streamingReply} compact />
+              </Card>
+            </div>
+          ) : null}
+          {streamStatus !== null ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 text-sm text-muted-foreground"
+            >
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              {t(locale, "aiThinking")}
+              {streamStatus}
             </p>
           ) : null}
           {isGenerating ? (

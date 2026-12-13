@@ -3,6 +3,7 @@ import type {
   ChatSessionRecord,
   ClaudeLoginAttempt,
   ClaudeSetupStatus,
+  EffortLevel,
   ExamScopeRecord,
   ExamScopeSourceInput,
   ModelChoice,
@@ -334,6 +335,124 @@ function decodeChatMessage(raw: unknown): ChatMessageRecord {
   };
 }
 
+export type OnboardingStreamHandlers = {
+  onTextDelta?: (delta: string) => void;
+  onToolStart?: (tool: string) => void;
+};
+
+export type ChatStreamHandlers = OnboardingStreamHandlers & {
+  onInteractiveUi?: (widget: unknown) => void;
+};
+
+export type OnboardingTurnResult = {
+  reply: string;
+  messages: Array<ChatMessageRecord>;
+  scope: ExamScopeRecord | null;
+};
+
+function decodeOnboardingTurn(raw: unknown): OnboardingTurnResult {
+  if (!isObj(raw)) {
+    throw new Error("Invalid onboarding chat response");
+  }
+  const msgs = Array.isArray(raw.messages) ? raw.messages : [];
+  const rawScope = raw.scope;
+
+  return {
+    reply: str(raw.reply),
+    messages: msgs.map(decodeChatMessage),
+    scope: isObj(rawScope) ? decodeExamScope(rawScope) : null,
+  };
+}
+
+async function readSseEvents(
+  response: Response,
+  onEvent: (event: Record<string, unknown>) => void
+): Promise<void> {
+  if (response.body === null) {
+    throw new Error("Streaming response has no body");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let dataLines: Array<string> = [];
+
+  const dispatch = (): void => {
+    if (dataLines.length === 0) {
+      return;
+    }
+    const payload = dataLines.join("\n");
+    dataLines = [];
+    const parsed: unknown = JSON.parse(payload);
+    if (isObj(parsed)) {
+      onEvent(parsed);
+    }
+  };
+
+  const consumeLine = (rawLine: string): void => {
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    if (line.length === 0) {
+      dispatch();
+
+      return;
+    }
+    if (line.startsWith("data:")) {
+      const value = line.slice(5);
+      dataLines.push(value.startsWith(" ") ? value.slice(1) : value);
+    }
+  };
+
+  const drainLines = (): void => {
+    let newline = buffer.indexOf("\n");
+    while (newline !== -1) {
+      consumeLine(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf("\n");
+    }
+  };
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      drainLines();
+    }
+    buffer += decoder.decode();
+    drainLines();
+    if (buffer.length > 0) {
+      consumeLine(buffer);
+      buffer = "";
+    }
+    dispatch();
+  } catch (err) {
+    await reader.cancel().catch(() => undefined);
+    throw err;
+  }
+}
+
+async function streamSse(
+  input: string,
+  body: unknown,
+  onEvent: (event: Record<string, unknown>) => void
+): Promise<void> {
+  const response = await fetch(input, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`API ${response.status}: ${errText}`);
+  }
+  await readSseEvents(response, onEvent);
+}
+
+function streamErrorFrom(event: Record<string, unknown>): Error {
+  return new Error(str(event.error, "AI stream failed"));
+}
+
 export const api = {
   getClaudeStatus(): Promise<ClaudeSetupStatus> {
     return requestJson("/api/system/claude/status", undefined, decodeClaudeStatus);
@@ -562,35 +681,28 @@ export const api = {
   getExamScope(scopeId: string): Promise<ExamScopeRecord> {
     return requestJson(`/api/exam-scopes/${scopeId}`, undefined, decodeExamScope);
   },
-  advanceOnboardingChat(
+  async streamOnboardingChat(
     scopeId: string,
-    message: string | null
-  ): Promise<{
-    reply: string;
-    messages: Array<ChatMessageRecord>;
-    scope: ExamScopeRecord | null;
-  }> {
-    return requestJson(
-      `/api/exam-scopes/${scopeId}/onboarding/chat`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message }),
-      },
-      (raw) => {
-        if (!isObj(raw)) {
-          throw new Error("Invalid onboarding chat response");
-        }
-        const msgs = Array.isArray(raw.messages) ? raw.messages : [];
-        const rawScope = raw.scope;
-
-        return {
-          reply: str(raw.reply),
-          messages: msgs.map(decodeChatMessage),
-          scope: isObj(rawScope) ? decodeExamScope(rawScope) : null,
-        };
+    message: string | null,
+    handlers: OnboardingStreamHandlers = {}
+  ): Promise<OnboardingTurnResult> {
+    const outcome: { result: OnboardingTurnResult | null } = { result: null };
+    await streamSse(`/api/exam-scopes/${scopeId}/onboarding/chat/stream`, { message }, (event) => {
+      if (event.type === "text_delta" && handlers.onTextDelta !== undefined) {
+        handlers.onTextDelta(str(event.delta));
+      } else if (event.type === "tool_start" && handlers.onToolStart !== undefined) {
+        handlers.onToolStart(str(event.tool));
+      } else if (event.type === "done") {
+        outcome.result = decodeOnboardingTurn(event);
+      } else if (event.type === "error") {
+        throw streamErrorFrom(event);
       }
-    );
+    });
+    if (outcome.result === null) {
+      throw new Error("AI stream ended before completion");
+    }
+
+    return outcome.result;
   },
   generateScopeMaterials(scopeId: string): Promise<ExamScopeRecord> {
     return requestJson(`/api/exam-scopes/${scopeId}/generate`, { method: "POST" }, decodeExamScope);
@@ -763,19 +875,35 @@ export const api = {
       Array.isArray(raw) ? raw.map(decodeChatMessage) : []
     );
   },
-  sendChatMessage(
+  async streamChatMessage(
     sessionId: string,
     content: string,
-    selection: SelectionContext | null
+    selection: SelectionContext | null,
+    handlers: ChatStreamHandlers = {},
+    options: { model?: ModelChoice; effort?: EffortLevel } = {}
   ): Promise<ChatMessageRecord> {
-    return requestJson(
-      `/api/chat-sessions/${sessionId}/messages`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, selection }),
-      },
-      decodeChatMessage
+    const outcome: { message: ChatMessageRecord | null } = { message: null };
+    await streamSse(
+      `/api/chat-sessions/${sessionId}/messages/stream`,
+      { content, selection, model: options.model, effort: options.effort },
+      (event) => {
+        if (event.type === "text_delta" && handlers.onTextDelta !== undefined) {
+          handlers.onTextDelta(str(event.delta));
+        } else if (event.type === "tool_start" && handlers.onToolStart !== undefined) {
+          handlers.onToolStart(str(event.tool));
+        } else if (event.type === "interactive_ui" && handlers.onInteractiveUi !== undefined) {
+          handlers.onInteractiveUi(event.widget);
+        } else if (event.type === "done") {
+          outcome.message = decodeChatMessage(event.message);
+        } else if (event.type === "error") {
+          throw streamErrorFrom(event);
+        }
+      }
     );
+    if (outcome.message === null) {
+      throw new Error("AI stream ended before completion");
+    }
+
+    return outcome.message;
   },
 };

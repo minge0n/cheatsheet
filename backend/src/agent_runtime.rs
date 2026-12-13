@@ -22,6 +22,7 @@ pub struct AgentPromptInput {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum AgentStreamEvent {
     TextDelta(String),
+    ToolStart(String),
     InteractiveUi(Value),
     FinalResult {
         text: String,
@@ -36,6 +37,7 @@ pub struct AgentInvocation {
     pub json_schema: Option<Value>,
     pub mcp_server_url: Option<String>,
     pub model: Option<String>,
+    pub effort: Option<String>,
     pub autocompact_tokens: Option<u32>,
 }
 
@@ -47,6 +49,7 @@ impl AgentInvocation {
             json_schema: None,
             mcp_server_url: None,
             model: None,
+            effort: None,
             autocompact_tokens: None,
         }
     }
@@ -94,6 +97,11 @@ pub fn build_claude_cli_args(invocation: &AgentInvocation) -> Vec<String> {
     if let Some(model) = &invocation.model {
         args.push("--model".to_string());
         args.push(model.clone());
+    }
+
+    if let Some(effort) = &invocation.effort {
+        args.push("--effort".to_string());
+        args.push(effort.clone());
     }
 
     if let Some(tokens) = invocation.autocompact_tokens {
@@ -165,6 +173,21 @@ pub fn parse_stream_json_line(line: &str) -> anyhow::Result<Vec<AgentStreamEvent
 
     match payload.get("type").and_then(Value::as_str) {
         Some("stream_event") => {
+            let event_type = payload.pointer("/event/type").and_then(Value::as_str);
+            if event_type == Some("content_block_start") {
+                if let Some(block) = payload.pointer("/event/content_block") {
+                    if block.get("type").and_then(Value::as_str) == Some("tool_use") {
+                        if let Some(raw_name) = block.get("name").and_then(Value::as_str) {
+                            let clean_name = raw_name
+                                .strip_prefix("mcp__cheatsheet__")
+                                .unwrap_or(raw_name);
+                            if !clean_name.is_empty() {
+                                events.push(AgentStreamEvent::ToolStart(clean_name.to_string()));
+                            }
+                        }
+                    }
+                }
+            }
             if let Some(delta) = payload.pointer("/event/delta") {
                 if delta.get("type").and_then(Value::as_str) == Some("text_delta") {
                     if let Some(text) = delta.get("text").and_then(Value::as_str) {
@@ -305,6 +328,25 @@ impl AgentRuntime for ClaudeCliRuntime {
         let mut streamed_text = String::new();
 
         while let Some(line) = lines.next_line().await? {
+            if line.contains("\"message_start\"")
+                && !streamed_text.is_empty()
+                && !streamed_text.ends_with('\n')
+            {
+                if let Ok(raw_val) = serde_json::from_str::<Value>(line.trim()) {
+                    if raw_val.get("type").and_then(Value::as_str) == Some("stream_event")
+                        && raw_val.pointer("/event/type").and_then(Value::as_str)
+                            == Some("message_start")
+                    {
+                        streamed_text.push_str("\n\n");
+                        if let Some(tx) = &event_tx {
+                            let _ = tx
+                                .send(AgentStreamEvent::TextDelta("\n\n".to_string()))
+                                .await;
+                        }
+                    }
+                }
+            }
+
             let parsed_events = match parse_stream_json_line(&line) {
                 Ok(ev) => ev,
                 Err(_) => continue,
@@ -315,14 +357,22 @@ impl AgentRuntime for ClaudeCliRuntime {
                     AgentStreamEvent::TextDelta(chunk) => {
                         streamed_text.push_str(chunk);
                     }
+                    AgentStreamEvent::ToolStart(_) => {}
                     AgentStreamEvent::InteractiveUi(ui) => {
+                        if completion.interactive_ui_blocks.contains(ui) {
+                            continue;
+                        }
                         completion.interactive_ui_blocks.push(ui.clone());
                     }
                     AgentStreamEvent::FinalResult {
                         text,
                         structured_output,
                     } => {
-                        completion.text = if text.is_empty() {
+                        completion.text = if text.is_empty()
+                            || (invocation.json_schema.is_none()
+                                && !streamed_text.trim().is_empty()
+                                && streamed_text.len() > text.len())
+                        {
                             streamed_text.clone()
                         } else {
                             text.clone()

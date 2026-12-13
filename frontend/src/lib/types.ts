@@ -1,6 +1,8 @@
 export type UiLocale = "ko" | "en";
 export type ThemePreference = "light" | "dark" | "system";
 export type ModelChoice = "default" | "sonnet" | "opus" | "haiku";
+export type EffortLevel = "default" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ChatSendOptions = { model: ModelChoice; effort: EffortLevel };
 
 export type UserProfile = {
   id: string;

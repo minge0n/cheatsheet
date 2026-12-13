@@ -1,4 +1,4 @@
-use crate::agent_runtime::{AgentInvocation, AgentPromptInput, AgentRuntime};
+use crate::agent_runtime::{AgentInvocation, AgentPromptInput, AgentRuntime, AgentStreamEvent};
 use crate::db::get_user_settings;
 use crate::exam_scopes::get_exam_scope;
 use crate::scratchpad::{ScratchpadScope, get_or_create_scratchpad};
@@ -8,6 +8,7 @@ use serde_json::Value;
 use sqlx::{PgPool, Row};
 use std::path::Path;
 use std::sync::Arc;
+use tokio::sync::mpsc;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -249,6 +250,12 @@ pub async fn list_chat_messages(
     Ok(out)
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StudyChatTurnOptions {
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
 pub async fn send_study_chat_message(
     pool: &PgPool,
     skills_dir: &Path,
@@ -257,6 +264,32 @@ pub async fn send_study_chat_message(
     chat_session_id: Uuid,
     user_content: &str,
     selection: Option<SelectionContext>,
+) -> anyhow::Result<ChatMessageRecord> {
+    send_study_chat_message_streaming(
+        pool,
+        skills_dir,
+        runtime,
+        mcp_server_url,
+        chat_session_id,
+        user_content,
+        selection,
+        StudyChatTurnOptions::default(),
+        None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn send_study_chat_message_streaming(
+    pool: &PgPool,
+    skills_dir: &Path,
+    runtime: Arc<dyn AgentRuntime>,
+    mcp_server_url: Option<String>,
+    chat_session_id: Uuid,
+    user_content: &str,
+    selection: Option<SelectionContext>,
+    options: StudyChatTurnOptions,
+    event_tx: Option<mpsc::Sender<AgentStreamEvent>>,
 ) -> anyhow::Result<ChatMessageRecord> {
     let session_row = sqlx::query("SELECT exam_scope_id FROM chat_sessions WHERE id = $1")
         .bind(chat_session_id)
@@ -334,27 +367,51 @@ pub async fn send_study_chat_message(
     );
 
     let user_settings = get_user_settings(pool, scope.user_id).await.ok();
-    let main_model = user_settings
-        .as_ref()
-        .map(|s| s.main_model.as_str())
-        .filter(|m| *m != "default")
-        .map(ToOwned::to_owned);
+    let resolved_model = match options
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some("default") => None,
+        Some(m @ ("opus" | "sonnet" | "haiku")) => Some(m.to_string()),
+        Some(other) => anyhow::bail!("unsupported chat model: {other}"),
+        None => user_settings
+            .as_ref()
+            .map(|s| s.main_model.as_str())
+            .filter(|m| *m != "default")
+            .map(ToOwned::to_owned),
+    };
+    let resolved_effort = match options
+        .effort
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        None | Some("default") => None,
+        Some(lvl @ ("low" | "medium" | "high" | "xhigh" | "max")) => Some(lvl.to_string()),
+        Some(other) => anyhow::bail!("unsupported chat effort: {other}"),
+    };
     let autocompact = user_settings
         .as_ref()
         .map(|s| s.context_window_tokens as u32);
 
     let completion = runtime
-        .run(AgentInvocation {
-            system_prompt,
-            input: AgentPromptInput {
-                text: prompt_text,
-                images: Vec::new(),
+        .run_streaming(
+            AgentInvocation {
+                system_prompt,
+                input: AgentPromptInput {
+                    text: prompt_text,
+                    images: Vec::new(),
+                },
+                json_schema: None,
+                mcp_server_url,
+                model: resolved_model,
+                effort: resolved_effort,
+                autocompact_tokens: autocompact,
             },
-            json_schema: None,
-            mcp_server_url,
-            model: main_model,
-            autocompact_tokens: autocompact,
-        })
+            event_tx,
+        )
         .await?;
 
     let ui_json = if completion.interactive_ui_blocks.is_empty() {

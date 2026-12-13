@@ -142,6 +142,13 @@ impl AgentRuntime for VerbatimAndFigureCropFakeRuntime {
                                 "label": "31.1",
                                 "title_hint": "자체 유도와 자체 유도 계수",
                                 "section_kind": "content"
+                            },
+                            {
+                                "start_page": 2,
+                                "end_page": 2,
+                                "label": "31.2",
+                                "title_hint": "연습문제",
+                                "section_kind": "content"
                             }
                         ]
                     }),
@@ -174,45 +181,63 @@ impl AgentRuntime for VerbatimAndFigureCropFakeRuntime {
             invocation.input.text
         );
 
-        let extracted = json!({
-            "figures": [
-                {
-                    "figure_key": "fig_31_1",
-                    "page_number": 2,
-                    "figure_label": "그림 31.1",
-                    "caption_markdown": "스위치 $S$를 닫은 직후 저항 $R$과 코일에 유도되는 역기전력 방향.",
-                    "bbox_1000": [150, 220, 850, 720]
-                },
-                {
-                    "figure_key": "fig_p31_1",
-                    "page_number": 2,
-                    "figure_label": "그림 P31.1",
-                    "caption_markdown": "솔레노이드 끝단에 놓인 알루미늄 고리.",
-                    "bbox_1000": [180, 250, 820, 700]
-                }
-            ],
-            "sections": [
-                {
-                    "section_kind": "content",
-                    "chapter_label": "31.1",
-                    "title": "자체 유도와 자체 유도 계수",
-                    "start_page": 2,
-                    "end_page": 2,
-                    "content_markdown": "전원 기전력과 자기장 변화가 만드는 **유도 기전력**을 엄격히 구별해야 한다.\n\n{{figure:fig_31_1}}\n\n위 회로에서 스위치를 닫으면 전류가 증가한다."
-                }
-            ],
-            "problems": [
-                {
-                    "problem_type": "descriptive",
-                    "difficulty": "medium",
-                    "prompt_markdown": "**문제 31-1** 그림 P31.1과 같이 반지름 $r_1 = 5.00\\ \\text{cm}$인 알루미늄 고리가 솔레노이드 한쪽 끝에 놓여 있다.\n\n{{figure:fig_p31_1}}",
-                    "choices": [],
-                    "reference_solution_markdown": "$I_{\\text{ring}} = 1.60\\ \\text{A}$",
-                    "grading_rubric_markdown": "",
-                    "concept_tags": ["inductance"]
-                }
-            ]
-        });
+        let is_second_slice = invocation.input.text.contains("31.2");
+        let extracted = if is_second_slice {
+            json!({
+                "figures": [],
+                "sections": [
+                    {
+                        "section_kind": "content",
+                        "chapter_label": "31.2",
+                        "title": "연습문제",
+                        "start_page": 2,
+                        "end_page": 2,
+                        "content_markdown": "연습문제 모음입니다.\n\n{{figure:fig_missing_section}}"
+                    }
+                ],
+                "problems": [
+                    {
+                        "problem_type": "descriptive",
+                        "difficulty": "medium",
+                        "prompt_markdown": "**문제 31-1** 그림 P31.1과 같이 반지름 $r_1 = 5.00\\ \\text{cm}$인 알루미늄 고리가 솔레노이드 한쪽 끝에 놓여 있다.\n\n{{figure:fig_p31_1}}\n\n{{figure:fig_missing_problem}}",
+                        "choices": [],
+                        "reference_solution_markdown": "$I_{\\text{ring}} = 1.60\\ \\text{A}$",
+                        "grading_rubric_markdown": "",
+                        "concept_tags": ["inductance"]
+                    }
+                ]
+            })
+        } else {
+            json!({
+                "figures": [
+                    {
+                        "figure_key": "fig_31_1",
+                        "page_number": 2,
+                        "figure_label": "그림 31.1",
+                        "caption_markdown": "스위치 $S$를 닫은 직후 저항 $R$과 코일에 유도되는 역기전력 방향.",
+                        "bbox_1000": [150, 220, 850, 720]
+                    },
+                    {
+                        "figure_key": "fig_p31_1",
+                        "page_number": 2,
+                        "figure_label": "그림 P31.1",
+                        "caption_markdown": "솔레노이드 끝단에 놓인 알루미늄 고리.",
+                        "bbox_1000": [180, 250, 820, 700]
+                    }
+                ],
+                "sections": [
+                    {
+                        "section_kind": "content",
+                        "chapter_label": "31.1",
+                        "title": "자체 유도와 자체 유도 계수",
+                        "start_page": 2,
+                        "end_page": 2,
+                        "content_markdown": "전원 기전력과 자기장 변화가 만드는 **유도 기전력**을 엄격히 구별해야 한다.\n\n{{figure:fig_31_1}}\n\n위 회로에서 스위치를 닫으면 전류가 증가한다."
+                    }
+                ],
+                "problems": []
+            })
+        };
 
         Ok(AgentCompletion {
             text: extracted.to_string(),
@@ -352,6 +377,18 @@ async fn crops_figures_with_verbatim_captions_embeds_into_sections_and_problems_
             .contains("솔레노이드 끝단에 놓인 알루미늄 고리."),
         "Problem prompt must preserve verbatim problem figure caption"
     );
+    assert!(
+        !prob.prompt_markdown.contains("{{figure:"),
+        "Unmatched figure placeholders must be stripped from problem prompt, got:\n{}",
+        prob.prompt_markdown
+    );
+    for s in &sections {
+        assert!(
+            !s.content_markdown.contains("{{figure:"),
+            "Unmatched figure placeholders must be stripped from section markdown, got:\n{}",
+            s.content_markdown
+        );
+    }
 
     let app = build_router(AppState {
         pool: pool.clone(),

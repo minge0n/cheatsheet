@@ -107,6 +107,15 @@ fn extracts_partial_text_interactive_ui_tool_and_final_result_from_stream_json()
         vec![AgentStreamEvent::TextDelta("Let $f(x) = x^2$.".to_string())]
     );
 
+    let tool_start_line = r#"{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_01","name":"mcp__cheatsheet__render_interactive_ui","input":{}}}}"#;
+    let tool_start_events = parse_stream_json_line(tool_start_line).expect("parse tool start");
+    assert_eq!(
+        tool_start_events,
+        vec![AgentStreamEvent::ToolStart(
+            "render_interactive_ui".to_string()
+        )]
+    );
+
     let ui_tool_line = json!({
         "type": "assistant",
         "message": {
@@ -159,6 +168,7 @@ async fn passes_dont_ask_permission_mode_and_surfaces_stderr_when_subprocess_exi
         json_schema: None,
         mcp_server_url: None,
         model: Some("sonnet".to_string()),
+        effort: None,
         autocompact_tokens: Some(800_000),
     };
 

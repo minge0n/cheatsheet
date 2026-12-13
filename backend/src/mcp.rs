@@ -544,6 +544,7 @@ async fn execute_tool_call(
                     json_schema: None,
                     mcp_server_url: None,
                     model: subagent_model,
+                    effort: None,
                     autocompact_tokens: autocompact,
                 })
                 .await?;

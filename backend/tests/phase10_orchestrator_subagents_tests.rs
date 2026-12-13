@@ -404,6 +404,16 @@ fn system_prompt_documents_markdown_formula_contract_and_cli_enforces_800k_autoc
     assert!(prompt.contains(":::problem{id=\"<PROBLEM_UUID>\"}"));
     assert!(prompt.contains(":::interactive-ui"));
     assert!(prompt.contains("var(--cs-bg)"));
+    assert!(prompt.contains("var(--cs-blue)"));
+    assert!(prompt.contains("var(--cs-emerald)"));
+    assert!(prompt.contains("var(--cs-amber)"));
+
+    let skills_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills");
+    let ui_skill = cheatsheet_backend::skills::load_skill(&skills_dir, "open-intelligent-ui")
+        .expect("load open-intelligent-ui");
+    assert!(ui_skill.body.contains("var(--cs-blue)"));
+    assert!(ui_skill.body.contains("var(--cs-emerald)"));
+    assert!(ui_skill.body.contains("series"));
 
     let args = build_claude_cli_args(&AgentInvocation {
         system_prompt: "sys".to_string(),
@@ -414,6 +424,7 @@ fn system_prompt_documents_markdown_formula_contract_and_cli_enforces_800k_autoc
         json_schema: None,
         mcp_server_url: None,
         model: Some("opus".to_string()),
+        effort: None,
         autocompact_tokens: Some(800_000),
     });
 

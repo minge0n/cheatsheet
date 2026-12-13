@@ -11,11 +11,13 @@ import { t } from "../lib/i18n";
 import type { ResolvedTheme } from "../lib/open-intelligent-ui-sandbox";
 import type {
   ChatMessageRecord,
+  ChatSendOptions,
   ChatSessionRecord,
   ExamScopeRecord,
   ProblemWithAttempts,
   SelectionContext,
   StudyUnitView,
+  ThemePreference,
   UiLocale,
 } from "../lib/types";
 
@@ -30,9 +32,15 @@ function prefersDesktopChat(): boolean {
 export function StudyPage({
   locale,
   resolvedTheme,
+  theme,
+  onChangePreferences,
+  onOpenUserMemory,
 }: {
   locale: UiLocale;
   resolvedTheme: ResolvedTheme;
+  theme?: ThemePreference;
+  onChangePreferences?: (nextLocale: UiLocale, nextTheme: ThemePreference) => void;
+  onOpenUserMemory?: () => void;
 }): ReactElement {
   const params = useParams();
   const scopeId = params.scopeId === undefined ? "" : params.scopeId;
@@ -46,6 +54,8 @@ export function StudyPage({
   const [error, setError] = useState<string | null>(null);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const [synthSeed, setSynthSeed] = useState<ProblemWithAttempts | null>(null);
+  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
+  const [streamingTool, setStreamingTool] = useState<string | null>(null);
 
   const reloadProblems = useCallback(async (): Promise<void> => {
     setProblems(await api.listScopeProblems(scopeId));
@@ -113,14 +123,17 @@ export function StudyPage({
 
   async function handleSendMessage(
     content: string,
-    selection: SelectionContext | null
+    selection: SelectionContext | null,
+    options: ChatSendOptions
   ): Promise<void> {
     const sessionId =
       activeSessionId !== null ? activeSessionId : await createSession(t(locale, "newChatSession"));
+    const sentAt = Date.now();
+    const streamId = `streaming-${sentAt}`;
     setMessages((prev) => [
       ...prev,
       {
-        id: `pending-${Date.now()}`,
+        id: `pending-${sentAt}`,
         chat_session_id: sessionId,
         role: "user",
         content_markdown: content,
@@ -128,14 +141,68 @@ export function StudyPage({
         interactive_ui_json: null,
         related_problem_id: selection === null ? null : selection.problem_id,
       },
+      {
+        id: streamId,
+        chat_session_id: sessionId,
+        role: "assistant",
+        content_markdown: "",
+        selection_context_json: null,
+        interactive_ui_json: null,
+        related_problem_id: null,
+      },
     ]);
-    try {
-      await api.sendChatMessage(sessionId, content, selection);
-    } finally {
-      await Promise.all([loadMessages(sessionId), reloadUnits()]).catch((err: unknown) =>
-        setError(errorMessage(err))
+    setStreamingMessageId(streamId);
+    setStreamingTool(null);
+
+    function patchStreamingMessage(
+      update: (message: ChatMessageRecord) => ChatMessageRecord
+    ): void {
+      setMessages((prev) =>
+        prev.map((message) => (message.id === streamId ? update(message) : message))
       );
     }
+
+    try {
+      const finalMessage = await api.streamChatMessage(
+        sessionId,
+        content,
+        selection,
+        {
+          onTextDelta: (delta) => {
+            setStreamingTool(null);
+            patchStreamingMessage((message) => ({
+              ...message,
+              content_markdown: message.content_markdown + delta,
+            }));
+          },
+          onToolStart: setStreamingTool,
+          onInteractiveUi: (widget) => {
+            patchStreamingMessage((message) => ({
+              ...message,
+              interactive_ui_json: [...(message.interactive_ui_json ?? []), widget],
+            }));
+          },
+        },
+        options
+      );
+      patchStreamingMessage(() => finalMessage);
+    } catch (err) {
+      setMessages((prev) =>
+        prev.filter(
+          (message) =>
+            message.id !== streamId ||
+            message.content_markdown.trim().length > 0 ||
+            message.interactive_ui_json !== null
+        )
+      );
+      throw err;
+    } finally {
+      setStreamingMessageId(null);
+      setStreamingTool(null);
+    }
+    await Promise.all([loadMessages(sessionId), reloadUnits()]).catch((err: unknown) =>
+      setError(errorMessage(err))
+    );
   }
 
   async function handleSubmitAttempt(params: {
@@ -261,6 +328,8 @@ export function StudyPage({
         sessions={sessions}
         activeSessionId={activeSessionId}
         messages={messages}
+        streamingMessageId={streamingMessageId}
+        streamingTool={streamingTool}
         chatOpen={chatOpen}
         onChatOpenChange={setChatOpen}
         onSelectSession={setActiveSessionId}
@@ -273,6 +342,9 @@ export function StudyPage({
         onOpenSynthesizeModal={setSynthSeed}
         onOpenExamScratchpad={() => setScratchpadOpen(true)}
         onRegenerateScope={() => void handleRegenerateScope()}
+        onOpenUserMemory={onOpenUserMemory}
+        theme={theme}
+        onChangePreferences={onChangePreferences}
       />
       <ScratchpadDialog
         locale={locale}

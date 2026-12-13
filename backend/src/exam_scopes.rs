@@ -441,6 +441,27 @@ pub async fn advance_onboarding_chat(
     exam_scope_id: Uuid,
     user_message: Option<String>,
 ) -> anyhow::Result<String> {
+    advance_onboarding_chat_streaming(
+        pool,
+        skills_dir,
+        runtime,
+        mcp_server_url,
+        exam_scope_id,
+        user_message,
+        None,
+    )
+    .await
+}
+
+pub async fn advance_onboarding_chat_streaming(
+    pool: &PgPool,
+    skills_dir: &Path,
+    runtime: Arc<dyn AgentRuntime>,
+    mcp_server_url: Option<String>,
+    exam_scope_id: Uuid,
+    user_message: Option<String>,
+    event_tx: Option<tokio::sync::mpsc::Sender<crate::agent_runtime::AgentStreamEvent>>,
+) -> anyhow::Result<String> {
     let scope = get_exam_scope(pool, exam_scope_id).await?;
     let session_id = scope
         .onboarding_session_id
@@ -522,17 +543,21 @@ pub async fn advance_onboarding_chat(
     };
 
     let completion = runtime
-        .run(AgentInvocation {
-            system_prompt,
-            input: AgentPromptInput {
-                text: prompt_text,
-                images: Vec::new(),
+        .run_streaming(
+            AgentInvocation {
+                system_prompt,
+                input: AgentPromptInput {
+                    text: prompt_text,
+                    images: Vec::new(),
+                },
+                json_schema: None,
+                mcp_server_url,
+                model: main_model,
+                effort: None,
+                autocompact_tokens: autocompact,
             },
-            json_schema: None,
-            mcp_server_url,
-            model: main_model,
-            autocompact_tokens: autocompact,
-        })
+            event_tx,
+        )
         .await?;
 
     sqlx::query(
@@ -867,6 +892,7 @@ async fn generate_study_materials_inner(
                     json_schema: Some(sch),
                     mcp_server_url: None,
                     model: model_choice,
+                    effort: None,
                     autocompact_tokens: None,
                 })
                 .await?;
@@ -1378,6 +1404,7 @@ pub async fn ensure_scope_problems_localized(
                     json_schema: Some(sch),
                     mcp_server_url: None,
                     model: model_choice,
+                    effort: None,
                     autocompact_tokens: autocompact,
                 })
                 .await
@@ -1705,6 +1732,7 @@ pub async fn dispatch_unit_plans_subagents(
                     json_schema: Some(sch),
                     mcp_server_url: None,
                     model: sub_model,
+                    effort: None,
                     autocompact_tokens: autocompact,
                 })
                 .await?;
@@ -1992,6 +2020,7 @@ pub async fn orchestrate_study_materials_generation(
             json_schema: None,
             mcp_server_url,
             model: main_model,
+            effort: None,
             autocompact_tokens: autocompact,
         })
         .await;

@@ -16,8 +16,9 @@ import {
   Sun,
 } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useState } from "react";
-import { Link, NavLink, useLocation, useMatch } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { type TranslationKey, t } from "../lib/i18n";
+import { readStoredValue, writeStoredValue } from "../lib/local-storage";
 import type { ClaudeSetupStatus, ExamScopeRecord, ThemePreference, UiLocale } from "../lib/types";
 import { cn } from "../lib/utils";
 import { TooltipIconButton } from "./tooltip-icon-button";
@@ -34,6 +35,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 export type SidebarMode = "expanded" | "rail";
+
+const SIDEBAR_STORAGE_KEY = "cs.sidebar.default";
 
 export type AppSidebarProps = {
   locale: UiLocale;
@@ -67,13 +70,13 @@ function itemClass(isRail: boolean): string {
   return cn(ITEM_BASE, isRail ? cn(RAIL_ITEM, RAIL_ACTIVE) : cn(EXPANDED_ITEM, EXPANDED_ACTIVE));
 }
 
-const THEME_ICONS: Record<ThemePreference, LucideIcon> = {
+export const THEME_ICONS: Record<ThemePreference, LucideIcon> = {
   light: Sun,
   dark: Moon,
   system: Monitor,
 };
 
-const THEME_OPTIONS: Array<{ value: ThemePreference; key: TranslationKey }> = [
+export const THEME_OPTIONS: Array<{ value: ThemePreference; key: TranslationKey }> = [
   { value: "light", key: "themeLight" },
   { value: "dark", key: "themeDark" },
   { value: "system", key: "themeSystem" },
@@ -83,7 +86,7 @@ function parseLocaleValue(value: string): UiLocale {
   return value === "en" ? "en" : "ko";
 }
 
-function parseThemeValue(value: string): ThemePreference {
+export function parseThemeValue(value: string): ThemePreference {
   if (value === "light" || value === "dark") {
     return value;
   }
@@ -92,32 +95,12 @@ function parseThemeValue(value: string): ThemePreference {
 }
 
 function readStoredMode(key: string, fallback: SidebarMode): SidebarMode {
-  if (
-    typeof window === "undefined" ||
-    typeof window.localStorage !== "object" ||
-    window.localStorage === null ||
-    typeof window.localStorage.getItem !== "function"
-  ) {
-    return fallback;
-  }
-  const raw = window.localStorage.getItem(key);
+  const raw = readStoredValue(key);
   if (raw === "expanded" || raw === "rail") {
     return raw;
   }
 
   return fallback;
-}
-
-function writeStoredMode(key: string, mode: SidebarMode): void {
-  if (
-    typeof window === "undefined" ||
-    typeof window.localStorage !== "object" ||
-    window.localStorage === null ||
-    typeof window.localStorage.setItem !== "function"
-  ) {
-    return;
-  }
-  window.localStorage.setItem(key, mode);
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -141,28 +124,15 @@ export function AppSidebar({
   onChangePreferences,
 }: AppSidebarProps): ReactElement {
   const location = useLocation();
-  const studyMatch = useMatch("/scopes/:scopeId/study");
-  const isStudyRoute = studyMatch !== null;
-  const storageKey = isStudyRoute ? "cs.sidebar.study" : "cs.sidebar.default";
-
-  const [defaultMode, setDefaultMode] = useState<SidebarMode>(() =>
-    readStoredMode("cs.sidebar.default", "expanded")
+  const [mode, setMode] = useState<SidebarMode>(() =>
+    readStoredMode(SIDEBAR_STORAGE_KEY, "expanded")
   );
-  const [studyMode, setStudyMode] = useState<SidebarMode>(() =>
-    readStoredMode("cs.sidebar.study", "rail")
-  );
-
-  const mode = isStudyRoute ? studyMode : defaultMode;
 
   const toggleMode = useCallback((): void => {
     const next: SidebarMode = mode === "expanded" ? "rail" : "expanded";
-    writeStoredMode(storageKey, next);
-    if (isStudyRoute) {
-      setStudyMode(next);
-    } else {
-      setDefaultMode(next);
-    }
-  }, [mode, storageKey, isStudyRoute]);
+    writeStoredValue(SIDEBAR_STORAGE_KEY, next);
+    setMode(next);
+  }, [mode]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {

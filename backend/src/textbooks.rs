@@ -1137,7 +1137,15 @@ fn sanitize_figure_slug(raw: &str) -> String {
 
 fn format_figure_markdown_embed(label: &str, caption: &str, url_path: &str) -> String {
     let clean_label = label.trim();
-    let clean_caption = caption.trim();
+    let raw_caption = caption.trim();
+    let clean_caption = if !clean_label.is_empty() {
+        raw_caption
+            .strip_prefix(clean_label)
+            .map(str::trim)
+            .unwrap_or(raw_caption)
+    } else {
+        raw_caption
+    };
     let alt = if clean_label.is_empty() {
         "Figure"
     } else {
@@ -1367,6 +1375,25 @@ pub async fn list_textbook_figures(
     Ok(out)
 }
 
+fn strip_unresolved_figure_tokens(input: &str) -> String {
+    let mut out = input.to_string();
+    while let Some(start) = out.find("{{figure:") {
+        let rest = &out[start + "{{figure:".len()..];
+        if let Some(rel_end) = rest.find("}}") {
+            if !rest[..rel_end].contains('\n') {
+                let end = start + "{{figure:".len() + rel_end + 2;
+                out.replace_range(start..end, "");
+                continue;
+            }
+        }
+        break;
+    }
+    while out.contains("\n\n\n") {
+        out = out.replace("\n\n\n", "\n\n");
+    }
+    out.trim().to_string()
+}
+
 async fn persist_consolidated_sections_and_problems(
     pool: &PgPool,
     book: &TextbookRecord,
@@ -1386,9 +1413,16 @@ async fn persist_consolidated_sections_and_problems(
 
     for d in &mut drafts {
         for fig in &cropped_figures {
-            let token = format!("{{{{figure:{}}}}}", fig.global_key);
-            if d.content_markdown.contains(&token) {
-                d.content_markdown = d.content_markdown.replace(&token, &fig.markdown_embed);
+            let global_token = format!("{{{{figure:{}}}}}", fig.global_key);
+            let raw_token = format!("{{{{figure:{}}}}}", fig.figure_key);
+            if d.content_markdown.contains(&global_token) {
+                d.content_markdown = d
+                    .content_markdown
+                    .replace(&global_token, &fig.markdown_embed);
+                placed_figure_ids.insert(fig.id);
+                figure_owners.insert(fig.id, (Some(d.id), None));
+            } else if !fig.figure_key.is_empty() && d.content_markdown.contains(&raw_token) {
+                d.content_markdown = d.content_markdown.replace(&raw_token, &fig.markdown_embed);
                 placed_figure_ids.insert(fig.id);
                 figure_owners.insert(fig.id, (Some(d.id), None));
             }
@@ -1399,11 +1433,13 @@ async fn persist_consolidated_sections_and_problems(
         if placed_figure_ids.contains(&fig.id) {
             continue;
         }
-        let token = format!("{{{{figure:{}}}}}", fig.global_key);
+        let global_token = format!("{{{{figure:{}}}}}", fig.global_key);
+        let raw_token = format!("{{{{figure:{}}}}}", fig.figure_key);
         let used_in_problem = drafts.iter().any(|d| {
-            d.problems
-                .iter()
-                .any(|p| p.prompt_markdown.contains(&token))
+            d.problems.iter().any(|p| {
+                p.prompt_markdown.contains(&global_token)
+                    || (!fig.figure_key.is_empty() && p.prompt_markdown.contains(&raw_token))
+            })
         });
         if used_in_problem {
             continue;
@@ -1419,6 +1455,12 @@ async fn persist_consolidated_sections_and_problems(
             target_sec.content_markdown.push_str(&fig.markdown_embed);
             placed_figure_ids.insert(fig.id);
             figure_owners.insert(fig.id, (Some(target_sec.id), None));
+        }
+    }
+
+    for d in &mut drafts {
+        if d.content_markdown.contains("{{figure:") {
+            d.content_markdown = strip_unresolved_figure_tokens(&d.content_markdown);
         }
     }
 
@@ -1484,11 +1526,18 @@ async fn persist_consolidated_sections_and_problems(
             let prob_id = Uuid::new_v4();
             let mut prompt_md = prob.prompt_markdown.clone();
             for fig in &cropped_figures {
-                let token = format!("{{{{figure:{}}}}}", fig.global_key);
-                if prompt_md.contains(&token) {
-                    prompt_md = prompt_md.replace(&token, &fig.markdown_embed);
+                let global_token = format!("{{{{figure:{}}}}}", fig.global_key);
+                let raw_token = format!("{{{{figure:{}}}}}", fig.figure_key);
+                if prompt_md.contains(&global_token) {
+                    prompt_md = prompt_md.replace(&global_token, &fig.markdown_embed);
+                    figure_owners.insert(fig.id, (Some(d.id), Some(prob_id)));
+                } else if !fig.figure_key.is_empty() && prompt_md.contains(&raw_token) {
+                    prompt_md = prompt_md.replace(&raw_token, &fig.markdown_embed);
                     figure_owners.insert(fig.id, (Some(d.id), Some(prob_id)));
                 }
+            }
+            if prompt_md.contains("{{figure:") {
+                prompt_md = strip_unresolved_figure_tokens(&prompt_md);
             }
 
             sqlx::query(
@@ -1707,6 +1756,7 @@ pub async fn extract_textbook_parallel(
                     json_schema: Some(sch),
                     mcp_server_url: None,
                     model: model_choice,
+                    effort: None,
                     autocompact_tokens: None,
                 })
                 .await?;
@@ -2223,6 +2273,7 @@ pub async fn dispatch_pdf_slices_subagents(
                     json_schema: Some(sch),
                     mcp_server_url: None,
                     model: sub_model,
+                    effort: None,
                     autocompact_tokens: autocompact,
                 })
                 .await?;
@@ -2496,6 +2547,7 @@ pub async fn orchestrate_textbook_extraction(
             json_schema: None,
             mcp_server_url,
             model: main_model,
+            effort: None,
             autocompact_tokens: autocompact,
         })
         .await;

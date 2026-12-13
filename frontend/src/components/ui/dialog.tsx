@@ -9,7 +9,7 @@ export type DialogProps = {
   title: ReactNode;
   description?: ReactNode;
   closeLabel: string;
-  side?: "center" | "right";
+  side?: "center" | "right" | "left";
   className?: string;
   children: ReactNode;
 };
@@ -27,7 +27,9 @@ export function Dialog({
   const placement =
     side === "right"
       ? "inset-y-0 right-0 h-dvh w-full max-w-3xl border-l data-[state=open]:animate-[sheet-in_220ms_cubic-bezier(0.32,0.72,0,1)]"
-      : "inset-0 m-auto h-fit max-h-[min(90dvh,52rem)] w-[calc(100%-1.25rem)] max-w-2xl rounded-xl border sm:w-[calc(100%-2rem)] data-[state=open]:animate-[dialog-in_180ms_cubic-bezier(0.16,1,0.3,1)]";
+      : side === "left"
+        ? "inset-y-0 left-0 h-dvh w-[min(20rem,86vw)] border-r data-[state=open]:animate-[fade-in_150ms_ease-out]"
+        : "inset-0 m-auto h-fit max-h-[min(90dvh,52rem)] w-[calc(100%-1.25rem)] max-w-2xl rounded-xl border sm:w-[calc(100%-2rem)] data-[state=open]:animate-[dialog-in_180ms_cubic-bezier(0.16,1,0.3,1)]";
 
   return (
     <Root open={open} onOpenChange={onOpenChange}>

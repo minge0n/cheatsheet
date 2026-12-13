@@ -116,10 +116,18 @@ describe("Full B&W monochrome palette", () => {
     }
   });
 
-  it("syncs a neutral monochrome palette into the OpenIntelligentUI sandbox", () => {
+  it("keeps the OpenIntelligentUI sandbox surface tokens neutral monochrome", () => {
     const themes: Array<ResolvedTheme> = ["light", "dark"];
     for (const theme of themes) {
-      for (const value of Object.values(getThemePalette(theme))) {
+      const palette = getThemePalette(theme);
+      const surfaceTokens = [
+        palette.bg,
+        palette.surface,
+        palette.fg,
+        palette.muted,
+        palette.border,
+      ];
+      for (const value of surfaceTokens) {
         expect({ theme, value, neutral: isNeutralHex(value) }).toEqual({
           theme,
           value,

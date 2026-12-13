@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -57,7 +57,7 @@ describe("Async background scope generation polling on OnboardingPage", () => {
         related_problem_id: null,
       },
     ]);
-    const advanceSpy = vi.spyOn(api, "advanceOnboardingChat").mockResolvedValue({
+    const advanceSpy = vi.spyOn(api, "streamOnboardingChat").mockResolvedValue({
       reply: "진단 완료! 지금 바로 노트 생성을 시작합니다.",
       messages: [
         {
@@ -411,8 +411,9 @@ describe("Async background scope generation polling on OnboardingPage", () => {
       expect(screen.getByText("기존 교과서형 본문")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "더 보기" }));
-    await user.click(await screen.findByRole("menuitem", { name: /다시 생성/ }));
+    await user.click(
+      within(screen.getByTestId("scope-sidebar")).getByRole("button", { name: /다시 생성/ })
+    );
 
     expect(generateSpy).toHaveBeenCalledWith("scope-study-1");
     expect(screen.queryByText("UNWANTED_ONBOARDING_REDIRECT")).toBeNull();

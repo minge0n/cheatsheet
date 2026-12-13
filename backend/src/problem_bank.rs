@@ -369,6 +369,7 @@ pub async fn synthesize_problems_into_bank(
             json_schema: Some(synthesizer_json_schema()),
             mcp_server_url: None,
             model: subagent_model,
+            effort: None,
             autocompact_tokens: autocompact,
         })
         .await?;
